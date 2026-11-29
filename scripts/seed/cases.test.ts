@@ -23,7 +23,7 @@ function search(url: URL): Json {
   let found = store.filter((r) => r.resourceType === type);
   const list = (name: string) => q.get(name)?.split(",");
   const patient = q.get("patient");
-  if (patient) found = found.filter((r) => r.subject?.reference === `Patient/${patient}`);
+  if (patient) found = found.filter((r) => (r.subject ?? r.patient)?.reference === `Patient/${patient}`);
   for (const word of q.getAll("name")) {
     found = found.filter((r) => (r.name ?? []).some((n: Json) => [n.family, ...(n.given ?? [])].some((part) => part && fold(part).startsWith(fold(word)))));
   }

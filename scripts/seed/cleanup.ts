@@ -3,8 +3,8 @@
 import { main, TAG_CODE, TAG_SYSTEM, type Json } from "./lib.ts";
 
 const apply = process.argv.includes("--apply");
-// Referencing types come before what they reference. Task is written from phase 8.
-const TYPES = ["Task", "Observation", "Condition", "MedicationRequest", "MedicationStatement", "Medication", "Patient"];
+// Referencing types come before what they reference. Task is written from phase 11.
+const TYPES = ["Task", "Observation", "Condition", "MedicationRequest", "MedicationStatement", "Medication", "Immunization", "Patient"];
 
 await main(async ({ all, transaction }) => {
   const doomed: Json[] = [];

@@ -44,6 +44,9 @@ export async function checkCase(get: GetJson, c: Pick<Case, "patientId" | "expec
   if (e.medications) {
     if (s.medications.status !== "ok") throw new Error(`medications: ${s.medications.message}`);
     expect(sorted(s.medications.data.items.map((m) => `${m.source}: ${m.name}`))).toEqual(sorted(e.medications.map((m) => `${m.source}: ${m.name}`)));
+    for (const { name, source, dose } of e.medications.filter((m) => m.dose)) {
+      expect(s.medications.data.items).toContainEqual(expect.objectContaining({ name, source, dose }));
+    }
   }
 
   const history = async (section: string) => (await pages<HistoryPage>(get, `/api/patients/${id}/history/${section}`)).flatMap((p) => p.items);
@@ -52,6 +55,12 @@ export async function checkCase(get: GetJson, c: Pick<Case, "patientId" | "expec
   for (const section of e.history ?? []) {
     const page = await get<HistoryPage>(`/api/patients/${id}/history/${section}`);
     expect({ section, any: page.items.length > 0 }).toEqual({ section, any: true });
+  }
+
+  if (e.longHistory) {
+    const found = await pages<HistoryPage>(get, `/api/patients/${id}/history/${e.longHistory.section}`);
+    expect(found.length).toBeGreaterThan(1);
+    expect(new Set(found.flatMap((p) => p.items.map((i) => i.id))).size).toBe(e.longHistory.total);
   }
 
   if (e.trend) {

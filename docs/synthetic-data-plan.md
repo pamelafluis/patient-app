@@ -46,6 +46,8 @@ Missing from the baseline, so injected: missing name; given name only; gender `o
 
 Loaded 2026-11-25: 267 tagged resources (39 patients, 203 observations, 18 conditions, 4 medication requests, 2 medication statements, 1 medication), taking the server to 157 patients.
 
+Reloaded 2026-11-29 with the pre-visit brief cases: 305 tagged resources (44 patients, 207 observations, 20 conditions, 5 medication requests, 3 medication statements, 1 medication, 25 immunizations), taking the server to 162 patients.
+
 ## Case matrix
 
 "Native" means Synthea produces it; "injected" means the augment step adds it.
@@ -59,7 +61,7 @@ Loaded 2026-11-25: 267 tagged resources (39 patients, 203 observations, 18 condi
 | Full history | Allergies, encounters, procedures, immunizations, resolved conditions | Native |
 | Edit safety | Patient with identifiers, extensions and several names; server that returns no `meta.versionId` | Injected; the no-version case stays in the mock server if the target server always sets versions |
 | Paging and search | Several pages of patients; shared family names; apostrophes, hyphens and diacritics; a search with no match | Native plus injected names |
-| Pre-visit brief (phase 8, not built yet) | Sparse record with little recent data; same drug prescribed and reported with different doses; history long enough to be truncated; record text that reads like an instruction; no encounter, so "changed since" falls back to 12 months. A failed section stays in mock-server tests | Injected |
+| Pre-visit brief (phase 8, not built yet; records only until then) | Sparse record with little recent data; same drug prescribed and reported with different doses; history long enough to be truncated; record text that reads like an instruction; no encounter, so "changed since" falls back to 12 months. A failed section stays in mock-server tests | Injected |
 | BP worklist (deferred, phase 11) | Latest BP at 139/89, 140/90, 179/119, 180/120; confirmed no BP in 12 months; many readings to force truncation; hypertension patient outside ages 18-85 | Injected |
 
 ## Limits and open decisions
