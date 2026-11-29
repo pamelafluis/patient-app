@@ -59,7 +59,8 @@ Loaded 2026-11-25: 267 tagged resources (39 patients, 203 observations, 18 condi
 | Full history | Allergies, encounters, procedures, immunizations, resolved conditions | Native |
 | Edit safety | Patient with identifiers, extensions and several names; server that returns no `meta.versionId` | Injected; the no-version case stays in the mock server if the target server always sets versions |
 | Paging and search | Several pages of patients; shared family names; apostrophes, hyphens and diacritics; a search with no match | Native plus injected names |
-| BP worklist | Latest BP at 139/89, 140/90, 179/119, 180/120; confirmed no BP in 12 months; many readings to force truncation; hypertension patient outside ages 18-85 | Injected |
+| Pre-visit brief (phase 8, not built yet) | Sparse record with little recent data; same drug prescribed and reported with different doses; history long enough to be truncated; record text that reads like an instruction; no encounter, so "changed since" falls back to 12 months. A failed section stays in mock-server tests | Injected |
+| BP worklist (deferred, phase 11) | Latest BP at 139/89, 140/90, 179/119, 180/120; confirmed no BP in 12 months; many readings to force truncation; hypertension patient outside ages 18-85 | Injected |
 
 ## Limits and open decisions
 
