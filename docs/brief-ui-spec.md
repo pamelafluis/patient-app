@@ -1,0 +1,86 @@
+# AI pre-visit brief: UI spec
+
+Part of [plan.md](plan.md), phase 8. Not built yet. The server side is in plan.md, section 3.
+
+**User:** a clinician about to see a patient. **Goal:** see what changed, what is open and what to ask, and check any line against the record it came from.
+
+## Place
+
+- A chart tab named **Brief**, second after Summary, at `/patients/:id?tab=brief`. Two clicks from the chart to a result.
+- The tab is hidden when the chart summary says `briefEnabled: false` (no model configured).
+- New `apps/web/src/features/chart/BriefPanel.tsx`; `TABS` in `PatientChartPage.tsx` gains `brief`.
+
+## Layout
+
+```text
+[Summary] [Brief] [Vitals trends] [Full history]
+┌───────────────────────────────────────────────────────────────┐
+│ Pre-visit brief                              [Prepare again]  │
+│ Prepared 10:42 · records as of 25 Nov 2026                    │
+│ ⓘ AI-generated. Check sources. Supports, doesn't replace,     │
+│   clinical judgment.                                          │
+│ ⚠ Not included: immunizations (couldn't load)                 │
+│                                                               │
+│ Changed since 3 Mar 2026                                      │
+│  • Blood pressure rose from 132/84 to 152/94.      [1] [2]    │
+│ Open items                                                    │
+│  • Latest blood pressure is above goal.            [2]        │
+│ Consider asking                                               │
+│  • Are you taking lisinopril every day?            [3]        │
+│                                                               │
+│ 1 line removed because it couldn't be matched to a record.    │
+└───────────────────────────────────────────────────────────────┘
+```
+
+- About ten lines in total, so it can be read in under a minute.
+- "Changed since" shows the date the server chose: the last encounter before the "as of" date, or 12 months back if there is none.
+
+## States
+
+| State | Shows |
+|---|---|
+| Not yet prepared | One sentence on what it reads, the AI notice, **Prepare brief** button |
+| Preparing | Skeleton lines, "Reading the record…", **Cancel**; the prepare button is disabled |
+| Ready | The layout above |
+| Partial | Yellow alert naming each section that couldn't be loaded, or was only partly read because it has more pages |
+| Empty section | "Nothing found in the records included". Never "none", which would claim more than we know |
+| Very little data | The brief, plus "This record has little recent data" |
+| Lines removed | A count under the brief. Hidden when zero |
+| Error | `SectionError` (from `SummaryPanel.tsx`) with **Retry**. A model timeout and "too many requests" have their own wording. If every line was removed, it is an error, not an empty brief |
+
+## Sources
+
+- Numbered chips follow each line. Each is a button with a full name, such as "Source 2: blood pressure, 9 Oct 2026".
+- Click or Enter opens a popover with the record's text, date and status, and **Open in chart**. Esc closes it and returns focus to the chip.
+- **Open in chart** goes to:
+
+| Record | Destination |
+|---|---|
+| Vital sign | Vitals trends, with that vital selected |
+| Active condition or medication | Summary |
+| Anything else | Full history, with that section selected |
+
+- Back returns to the brief without preparing it again.
+
+## Behavior
+
+- Never runs automatically and isn't prefetched on hover, because each run costs money.
+- The result is held in memory only (TanStack Query, no automatic refetch), so switching tabs doesn't regenerate it. Reloading the page discards it. Nothing goes to `localStorage`.
+- Editing the patient clears the cached brief.
+- Lines render as plain text. Markdown, HTML and links from the model are not interpreted.
+
+## Layout and accessibility
+
+- Same Mantine components and teal accent as the rest of the chart; reading width about 700 px.
+- On a phone, chips wrap under their line and the popover becomes a bottom drawer.
+- A heading per section, lines as lists, and a polite live region announces when the brief is ready.
+- Status always has an icon and words, not color alone. Red and amber are only for clinical status and warnings.
+- WCAG AA, keyboard operable, light and dark.
+
+## Not in the first version
+
+Editing, copying or printing the brief; saving it to the record; follow-up chat; rating buttons.
+
+## Check in the browser
+
+With the fake model: every state above, each **Open in chart** destination and Back, keyboard only, an accessibility scan, phone width, light and dark.
