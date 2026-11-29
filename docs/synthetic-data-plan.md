@@ -16,16 +16,35 @@ Keep the server base URL and token in `.env` only. The base URL contains a secre
 
 ## Pipeline
 
-Bun scripts in `scripts/seed/`. Nothing generated is committed.
+Bun scripts in `scripts/seed/`, run from the repository root. Nothing generated is committed (`scripts/seed/out/` is ignored).
+
+| Command | Does | Writes to the server |
+|---|---|---|
+| `bun run seed:audit` | Coverage report, `out/audit.json` | No |
+| `bun run seed:load` | Dry run; add `--apply` to load the cases in `cases.ts` | Only with `--apply` |
+| `bun run seed:manifest` | `out/expected.json`: injected cases and baseline examples (run the audit first) | No |
+| `bun run test:synthetic` | API assertions. `BASELINE_ONLY=1` before the load; `WRITES=1` adds the edit check; `SITE_URL` and `ACCESS_TOKEN` test the deployed API | Only with `WRITES=1` |
+| `bun run test:synthetic:e2e` | The same cases on screen, local only (ports 8788 and 5198) | No |
+| `bun run seed:cleanup` | Dry run; add `--apply` to delete everything tagged | Only with `--apply` |
 
 1. **Audit (read-only).** Query the existing data against the case matrix and record which cases the baseline already covers (for example, patients whose latest BP sits at each boundary, or with `MedicationStatement`s). Output: a coverage report listing covered and missing cases, with the ids of patients that already serve as examples.
-2. **Augment.** For each missing case, build the resources. Where possible, add them to existing baseline patients (new Observations, Conditions and so on) rather than creating new patients. Cases that need a specific patient state (missing name, partial birth date, several names) get new patients. Every injected resource has a stable id.
-3. **Tag.** Every *new* resource carries `meta.tag` `patient-app-synthetic` plus a run id. Baseline resources stay untouched, so cleanup removes only what we added.
-4. **Load.** Send transaction bundles, with `If-None-Exist` or conditional updates on the stable ids so reruns don't duplicate. Respect 429 with retry. Dates are relative to the run date.
+2. **Augment.** For each missing case, build the resources. Every case gets its own new patient (family name `Zzcase`, so they sort last): nearly all need a controlled state, such as an exact latest reading, and baseline charts stay as they were. Every injected resource has a fixed id.
+3. **Tag.** Every *new* resource carries `meta.tag` `patient-app-synthetic` (system `urn:patient-app:tags`) plus the run date. Baseline resources stay untouched, so cleanup removes only what we added.
+4. **Load.** Send transaction bundles, with `PUT` on the fixed ids so reruns update instead of duplicating. Respect 429 with retry. Dates are relative to the run date.
 5. **Manifest.** `expected.json` records, for each case, the patient id and what the app must show: latest BP, status, listed conditions and medications, and so on. Baseline patients used as examples are included with their audited values.
 6. **Cleanup.** Delete everything carrying the tag.
 
 Only if the audit shows the baseline is too small or too uniform for paging and search cases, regenerate more patients with Synthea (needs Java 17+; pin the version, fixed seed, FHIR R4, hypertension module on) and load them tagged.
+
+## Audit results (2026-11-25)
+
+HAPI 8.8.1, FHIR 4.0.1. Transactions and conditional operations supported, `meta.versionId` and ETags present, no rate-limit headers. 118 patients, 58,367 observations (5,381 vital signs), 4,104 conditions, 6,643 medication requests, no medication statements. Units on vital signs are only `mm[Hg]`, `/min`, `Cel` and `%`.
+
+Missing from the baseline, so injected: missing name; given name only; gender `other`; partial and missing birth date; BP panel `55284-4`; raw floats; retracted readings; all four BP boundaries; recurrence, relapse, inactive, refuted and entered-in-error conditions; hypertension as `38341003` and `I10`; referenced medications and medication statements.
+
+**Server behavior found:** without `_offset`, a search where a resource can match twice returns short pages with no `next` link. Seen: a name search returning 10 of 87 patients, an SpO₂ query returning 3 of 21 readings, and a chart showing "No reading" for a recorded heart rate. See plan.md, section 2.
+
+Loaded 2026-11-25: 267 tagged resources (39 patients, 203 observations, 18 conditions, 4 medication requests, 2 medication statements, 1 medication), taking the server to 157 patients.
 
 ## Case matrix
 

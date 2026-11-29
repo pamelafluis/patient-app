@@ -13,5 +13,5 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["apps/*/src", "apps/*/test", "apps/*/e2e", "apps/web/playwright.config.ts", "packages/*/src", "packages/*/test", "infra/bin", "infra/lib", "infra/test"]
+  "include": ["apps/*/src", "apps/*/test", "apps/*/e2e", "apps/web/playwright.config.ts", "apps/web/playwright.synthetic.config.ts", "apps/web/e2e-synthetic", "scripts", "packages/*/src", "packages/*/test", "infra/bin", "infra/lib", "infra/test"]
 }
