@@ -51,7 +51,7 @@ Scores are as assessed, before the "Do first" changes.
 | 13 | Low | Cognito domain prefix includes the account ID | Defer | Open |
 | 14 | Low | No cost-allocation tags, CloudFront price class or budget action | Delegate | Open |
 | 15 | Low | No termination protection; stateful and stateless resources share one stack | Defer | Open |
-| 16 | Low | A long BP scan could exceed the 30 s HTTP API limit; may need an asynchronous design | Plan | Open. Check in plan phase 8 |
+| 16 | Low | A long BP scan could exceed the 30 s HTTP API limit; may need an asynchronous design | Plan | Open. Check in plan phase 11 |
 
 If the SSM SecureStrings ever move to a customer-managed KMS key, the Lambda also needs `kms:Decrypt`.
 
