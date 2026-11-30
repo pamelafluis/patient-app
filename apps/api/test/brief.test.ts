@@ -40,7 +40,7 @@ const patient = {
 
 type Data = Partial<Record<string, unknown>>;
 
-function setup(data: Data = {}, options: { status?: Partial<Record<string, number>>; model?: BriefModel; timeoutMs?: number } = {}) {
+function setup(data: Data = {}, options: { status?: Partial<Record<string, number>>; model?: BriefModel; timeoutMs?: number; patient?: object } = {}) {
   const calls: URL[] = [];
   const inputs: BriefInput[] = [];
   const fetchFn = (async (input: string | URL | Request) => {
@@ -49,7 +49,7 @@ function setup(data: Data = {}, options: { status?: Partial<Record<string, numbe
     const type = url.pathname.replace("/r4/", "").split("/")[0]!;
     const status = options.status?.[type];
     if (status) return json({ issue: [{ diagnostics: "no" }] }, status);
-    if (type === "Patient") return json(patient);
+    if (type === "Patient") return json({ ...patient, ...options.patient });
     return json(data[type] ?? bundle([]));
   }) as unknown as typeof fetch;
   const inner = options.model ?? fakeBriefModel;
@@ -77,6 +77,21 @@ const record: Data = {
 };
 
 describe("POST /api/patients/:id/brief", () => {
+  test("under 18, a blood pressure gets no adult goal", async () => {
+    const { inputs, prepare } = setup(record, { patient: { birthDate: "2026-01-01" } });
+    await prepare();
+    expect(inputs[0]!.facts.filter((f) => f.kind === "vital").map((f) => f.note)).toEqual(["latest", "earlier"]);
+  });
+
+  test("a deceased patient is reported, with age at death", async () => {
+    const { body, inputs } = await (async () => {
+      const s = setup(record, { patient: { deceasedDateTime: "2020-08-01T10:00:00Z" } });
+      return { ...(await s.prepare()), inputs: s.inputs };
+    })();
+    expect(body.deceased).toEqual({ date: "2020-08-01" });
+    expect(inputs[0]!.patient).toEqual({ age: 70, gender: "female", deceased: true });
+  });
+
   test("returns checked lines with the records they cite", async () => {
     const { status, body } = await setup(record).prepare();
     expect(status).toBe(200);

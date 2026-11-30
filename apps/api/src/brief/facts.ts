@@ -1,5 +1,6 @@
 /** Gathers the records a brief may cite and works out everything that code can. */
 import {
+  ageOn,
   agoLabel,
   BRIEF_SECTIONS,
   bpStatus,
@@ -38,8 +39,12 @@ export function yearBefore(date: string): string {
 
 const BP_NOTES = { "review-now": "needs review now", "above-goal": "above goal", "at-goal": "at goal" } as const;
 
-function vitalFact(kind: VitalKind, r: VitalReading, which: "latest" | "earlier"): Draft {
-  const goal = kind === "bp" && r.unit === "mmHg" && r.systolic !== undefined && r.diastolic !== undefined ? BP_NOTES[bpStatus(r.systolic, r.diastolic)] : undefined;
+function vitalFact(kind: VitalKind, r: VitalReading, which: "latest" | "earlier", birthDate: string): Draft {
+  const status =
+    kind === "bp" && r.unit === "mmHg" && r.systolic !== undefined && r.diastolic !== undefined
+      ? bpStatus(r.systolic, r.diastolic, ageOn(birthDate, day(r.date ?? "")))
+      : null;
+  const goal = status ? BP_NOTES[status] : undefined;
   return {
     kind: "vital",
     label: `${VITAL_LABELS[kind]} ${r.text}${r.unit ? ` ${r.unit}` : ""}`,
@@ -50,17 +55,17 @@ function vitalFact(kind: VitalKind, r: VitalReading, which: "latest" | "earlier"
 }
 
 /** The latest reading of each vital, plus the one it changed from: the newest on or before `since`. */
-async function vitalFacts(fhir: FhirClient, id: string, since: string, signal: AbortSignal): Promise<Loaded> {
+async function vitalFacts(fhir: FhirClient, id: string, since: string, signal: AbortSignal, birthDate: string): Promise<Loaded> {
   const recent = await recentVitals(fhir, id, signal);
   const { data: latest } = await latestVitals(fhir, id, signal, recent);
   const perKind = await Promise.all(
     VITAL_KINDS.map(async (kind) => {
       const now = latest[kind];
       if (!now) return [];
-      if (onOrBefore(now.date, since)) return [vitalFact(kind, now, "latest")];
+      if (onOrBefore(now.date, since)) return [vitalFact(kind, now, "latest", birthDate)];
       let earlier = readingsOf(recent.resources, kind).find((r) => onOrBefore(r.date, since));
       if (!earlier && recent.truncated) earlier = (await vitalReadings(fhir, id, kind, signal, since)).find((r) => onOrBefore(r.date, since));
-      return [vitalFact(kind, now, "latest"), ...(earlier ? [vitalFact(kind, earlier, "earlier")] : [])];
+      return [vitalFact(kind, now, "latest", birthDate), ...(earlier ? [vitalFact(kind, earlier, "earlier", birthDate)] : [])];
     }),
   );
   return { facts: perKind.flat(), truncated: false };
@@ -122,7 +127,7 @@ export interface BriefRecords {
   failure?: string;
 }
 
-export async function gatherRecords(fhir: FhirClient, id: string, asOf: string, signal: AbortSignal): Promise<BriefRecords> {
+export async function gatherRecords(fhir: FhirClient, id: string, asOf: string, signal: AbortSignal, birthDate: Promise<string>): Promise<BriefRecords> {
   // Encounters before `asOf` come first: the "changed since" date decides which older vitals to fetch.
   const encounters = section(async () => {
     const loaded = await historyFacts(fhir, "encounters", id, signal, { date: `lt${asOf}` });
@@ -135,7 +140,7 @@ export async function gatherRecords(fhir: FhirClient, id: string, asOf: string, 
   const since = lastVisit.then((visit) => visit ?? yearBefore(asOf));
 
   const sections: Record<BriefSection, Promise<Section<Loaded>>> = {
-    vitals: since.then((s) => section(async () => ({ data: await vitalFacts(fhir, id, s, signal) }), signal)),
+    vitals: since.then((s) => section(async () => ({ data: await vitalFacts(fhir, id, s, signal, await birthDate) }), signal)),
     conditions: section(async () => ({ data: await conditionFacts(fhir, id, signal) }), signal),
     medications: section(() => medicationFacts(fhir, id, signal), signal),
     allergies: section(async () => ({ data: await historyFacts(fhir, "allergies", id, signal) }), signal),

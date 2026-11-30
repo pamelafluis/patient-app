@@ -71,6 +71,20 @@ describe("chart summary", () => {
     expect(screen.queryByText("Review now")).toBeNull();
   });
 
+  test("a deceased patient is said to be, with the age at death", async () => {
+    mockApi({ "GET /api/patients/p1/summary": route(summary({ patient: detail({ gender: "male", birthDate: "1950-01-05", age: 66, deceased: { date: "2016-08-01" } }) })) });
+    page();
+    expect(await screen.findByText("Deceased 1 Aug 2016 · aged 66")).toBeTruthy();
+    expect(screen.getByText("male · 5 Jan 1950")).toBeTruthy();
+  });
+
+  test("under 18, a high-for-an-adult blood pressure carries no flag", async () => {
+    mockApi({ "GET /api/patients/p1/summary": route(summary({ patient: detail({ birthDate: "2026-09-01", age: 0 }) })) });
+    page();
+    await screen.findByText("148/92");
+    expect(screen.queryByText("Above goal")).toBeNull();
+  });
+
   test("none recorded and couldn't load look different", async () => {
     mockApi({
       "GET /api/patients/p1/summary": route(

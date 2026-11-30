@@ -27,7 +27,11 @@ export function toListItem(p: Json, today: string): PatientListItem {
   const given = (name?.given ?? []).join(" ").trim();
   const displayName = family && given ? `${family}, ${given}` : family || given || "Unnamed patient";
   const birthDate = typeof p.birthDate === "string" ? p.birthDate : "";
-  return { id: String(p.id), displayName, gender: genderOf(p.gender), birthDate, age: ageOn(birthDate, today) };
+  const diedOn = typeof p.deceasedDateTime === "string" ? p.deceasedDateTime.slice(0, 10) : undefined;
+  const deceased = diedOn ? { date: diedOn } : p.deceasedBoolean === true ? {} : undefined;
+  // Age stops at death; with no date of death it can't be known.
+  const age = deceased ? (diedOn ? ageOn(birthDate, diedOn) : null) : ageOn(birthDate, today);
+  return { id: String(p.id), displayName, gender: genderOf(p.gender), birthDate, age, ...(deceased ? { deceased } : {}) };
 }
 
 export function toDetail(p: Json, today: string, version?: string): PatientDetail {

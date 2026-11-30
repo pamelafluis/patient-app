@@ -65,6 +65,27 @@ describe("rule-based baseline", () => {
     expect(b.openItems).toEqual(["Active conditions: Asthma; Prediabetes."]);
   });
 
+  test("every allergy is named, anaphylaxis first", async () => {
+    const allergy = (label: string): Draft => ({ kind: "allergy", label, status: "active" });
+    const b = await brief([...["Mold", "Dander", "Pollen", "Dust", "Latex", "Aspirin"].map(allergy), allergy("Wheat (Anaphylaxis (disorder))")]);
+    expect(b.openItems[0]).toBe("Allergies: Wheat (Anaphylaxis); Mold; Dander; Pollen; Dust; Latex; Aspirin.");
+    expect(b.checked.sources).toHaveLength(7);
+  });
+
+  test("the newest conditions are named first, undated ones last", async () => {
+    const dated = (label: string, date?: string): Draft => ({ ...condition(`${label} (disorder)`), date });
+    const b = await brief([dated("A", "1990-01-01"), dated("B", "1991"), dated("Undated"), dated("C", "2001-05-05"), dated("D", "2010-02"), dated("E", "2020-01-01"), dated("F", "1980-01-01")]);
+    expect(b.openItems).toEqual(["Active conditions: E; D; C; B; A; and others in the chart."]);
+  });
+
+  test("a deceased patient gets no questions to ask", async () => {
+    const facts = number([medication("Lisinopril", "10 mg", "Prescribed"), medication("Lisinopril", "20 mg", "Reported")]);
+    const input: BriefInput = { asOf: "2026-11-24", since: "2026-03-03", patient: { age: 70, gender: "female", deceased: true }, facts, notIncluded: [] };
+    const checked = checkReply(await rulesBriefModel.generate(input, new AbortController().signal), facts);
+    expect(checked.ask).toEqual([]);
+    expect(checked.openItems).toHaveLength(1);
+  });
+
   test("more records than are named is said, not hidden", async () => {
     const b = await brief(Array.from({ length: 7 }, (_, i) => condition(`Condition ${i + 1}`)));
     expect(b.openItems[0]).toBe("Active conditions: Condition 1; Condition 2; Condition 3; Condition 4; Condition 5; and others in the chart.");

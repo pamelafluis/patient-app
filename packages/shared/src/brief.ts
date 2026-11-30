@@ -37,6 +37,8 @@ export interface BriefGap {
 export interface Brief {
   preparedAt: string;
   asOf: string;
+  /** Present when the record says the patient has died. */
+  deceased?: { date?: string };
   /** "Changed since" date: the last encounter before `asOf`, otherwise 12 months back. */
   since: string;
   changes: BriefLine[];

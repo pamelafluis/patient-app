@@ -1,6 +1,6 @@
-# AI pre-visit brief: UI spec
+# Pre-visit brief: UI spec
 
-Part of [plan.md](plan.md), phase 8. The screen and the server side (plan.md, section 3) are built with a fake model; no real model is connected yet.
+Part of [plan.md](plan.md), phase 8. The brief is written by rules, not AI: no model passed the comparison (plan.md, section 3).
 
 **User:** a clinician about to see a patient. **Goal:** see what changed, what is open and what to ask, and check any line against the record it came from.
 
@@ -17,7 +17,7 @@ Part of [plan.md](plan.md), phase 8. The screen and the server side (plan.md, se
 ┌───────────────────────────────────────────────────────────────┐
 │ Pre-visit brief                              [Prepare again]  │
 │ Prepared 10:42 · records as of 25 Nov 2026                    │
-│ ⓘ AI-generated. Check sources. Supports, doesn't replace,     │
+│ ⓘ Check sources. Supports, doesn't replace,                   │
 │   clinical judgment.                                          │
 │ ⚠ Not included: immunizations (couldn't load)                 │
 │                                                               │
@@ -58,12 +58,13 @@ For each vital, the brief takes the latest reading and compares it with the newe
 
 | State | Shows |
 |---|---|
-| Not yet prepared | One sentence on what it reads, the AI notice, **Prepare brief** button |
+| Not yet prepared | One sentence on what it reads, the check-sources notice, **Prepare brief** button |
 | Preparing | Skeleton lines, "Reading the record…", **Cancel**; the prepare button is disabled |
 | Ready | The layout above |
 | Partial | Yellow alert naming each section that couldn't be loaded, or was only partly read because it has more pages. Partly read encounters are named only when no last visit was found (see [The "since" date](#the-since-date)) |
 | Empty section | "Nothing found in the records included". Never "none", which would claim more than we know |
 | Very little data | The brief, plus "This record has little recent data". Shown when every section loaded and no record is dated within the 12 months before the "as of" date |
+| Deceased patient | A yellow alert giving the date of death if recorded, and no "Consider asking" section |
 | Lines removed | A count under the brief. Hidden when zero |
 | Error | `SectionError` (from `SummaryPanel.tsx`) with **Retry**. A model timeout and "too many requests" have their own wording. If every line was removed, it is an error, not an empty brief |
 
@@ -83,7 +84,7 @@ For each vital, the brief takes the latest reading and compares it with the newe
 
 ## Behavior
 
-- Never runs automatically and isn't prefetched on hover, because each run costs money.
+- Never runs automatically and isn't prefetched on hover, because each run reads many records from the FHIR server.
 - The result is held in memory only (TanStack Query, no automatic refetch), so switching tabs doesn't regenerate it. Reloading the page discards it. Nothing goes to `localStorage`.
 - Editing the patient clears the cached brief.
 - Lines render as plain text. Markdown, HTML and links from the model are not interpreted.

@@ -53,7 +53,8 @@ describe("brief tab", () => {
     const { prepared } = open();
     await screen.findByRole("button", { name: "Prepare brief" });
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Summary", "Brief", "Vitals trends", "Full history"]);
-    expect(screen.getByText(/AI-generated/)).toBeTruthy();
+    expect(screen.getByText(/Check sources/)).toBeTruthy();
+    expect(screen.queryByText(/AI-generated/)).toBeNull();
     expect(prepared()).toBe(0);
   });
 
@@ -62,6 +63,13 @@ describe("brief tab", () => {
     expect(await screen.findByText("Active conditions (0)")).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Brief" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Prepare brief" })).toBeNull();
+  });
+
+  test("warns that the patient has died, and offers nothing to ask", async () => {
+    open(() => ({ body: { ...brief, deceased: { date: "2016-08-01" }, ask: [] } }));
+    await prepare();
+    expect(await screen.findByText("This record says the patient died on 1 Aug 2016. Check before preparing for a visit.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Consider asking" })).toBeNull();
   });
 
   test("shows the lines, what was left out and how many lines were removed", async () => {

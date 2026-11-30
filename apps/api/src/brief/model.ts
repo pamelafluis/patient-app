@@ -16,7 +16,7 @@ export interface BriefFact extends BriefSource {
 export interface BriefInput {
   asOf: string;
   since: string;
-  patient: { age: number | null; gender: Gender };
+  patient: { age: number | null; gender: Gender; deceased?: true };
   facts: BriefFact[];
   notIncluded: BriefGap[];
 }

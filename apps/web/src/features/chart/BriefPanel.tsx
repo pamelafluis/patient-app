@@ -11,7 +11,7 @@ import { SectionError } from "./SummaryPanel.tsx";
 const briefKey = (id: string) => ["chart", "brief", id] as const;
 
 /**
- * Each run costs money, so it only starts when asked (`refetch`), is never retried or refreshed
+ * Each run reads many records from the FHIR server, so it only starts when asked (`refetch`), is never retried or refreshed
  * on its own, and the result stays in memory until the page is reloaded.
  */
 export function useBrief(id: string) {
@@ -119,7 +119,7 @@ function Lines({ title, lines, numbered, onOpen }: { title: string; lines: Brief
           {lines.map((line, i) => (
             <li key={i}>
               <Flex direction={{ base: "column", sm: "row" }} justify="space-between" align={{ base: "flex-start", sm: "baseline" }} gap="xs">
-                {/* Plain text only: nothing the model writes is read as markup or a link. */}
+                {/* Plain text only: record text inside a line is never read as markup or a link. */}
                 <Text size="sm">{line.text}</Text>
                 <Group gap={4} wrap="wrap" style={{ flexShrink: 0 }}>
                   {line.sources.map((id) => {
@@ -145,8 +145,14 @@ function Ready({ brief, onOpen }: { brief: Brief; onOpen: (link: BriefLink) => v
     if (source && !numbered.has(id)) numbered.set(id, { n: numbered.size + 1, source });
   }
 
+  const died = brief.deceased;
   return (
     <Stack gap="md">
+      {died && (
+        <Alert color="yellow" variant="light" icon={<TriangleAlert size={16} aria-hidden />}>
+          This record says the patient {died.date ? `died on ${formatDate(died.date)}` : "has died"}. Check before preparing for a visit.
+        </Alert>
+      )}
       {brief.notIncluded.length > 0 && (
         <Alert color="yellow" variant="light" icon={<TriangleAlert size={16} aria-hidden />}>
           Not included: {brief.notIncluded.map((g) => `${SECTION_NAMES[g.section]} (${g.reason === "failed" ? "couldn't load" : "only partly read"})`).join(", ")}
@@ -155,7 +161,7 @@ function Ready({ brief, onOpen }: { brief: Brief; onOpen: (link: BriefLink) => v
       {brief.littleData && <Text size="sm">This record has little recent data.</Text>}
       <Lines title={`Changed since ${formatDate(brief.since)}`} lines={brief.changes} numbered={numbered} onOpen={onOpen} />
       <Lines title="Open items" lines={brief.openItems} numbered={numbered} onOpen={onOpen} />
-      <Lines title="Consider asking" lines={brief.ask} numbered={numbered} onOpen={onOpen} />
+      {!died && <Lines title="Consider asking" lines={brief.ask} numbered={numbered} onOpen={onOpen} />}
       {brief.dropped > 0 && (
         <Text size="xs" c="dimmed">
           {brief.dropped === 1 ? "1 line removed because it couldn't" : `${brief.dropped} lines removed because they couldn't`} be matched to a record.
@@ -194,7 +200,7 @@ export function BriefPanel({ patientId, brief, onOpen }: { patientId: string; br
 
       <Group gap="xs" wrap="nowrap" align="flex-start">
         <Info size={16} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
-        <Text size="sm">AI-generated. Check sources. Supports, doesn't replace, clinical judgment.</Text>
+        <Text size="sm">Check sources. Supports, doesn't replace, clinical judgment.</Text>
       </Group>
 
       <VisuallyHidden role="status">{data && !brief.isError ? "The brief is ready." : ""}</VisuallyHidden>

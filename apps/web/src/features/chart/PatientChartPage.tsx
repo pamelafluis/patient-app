@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Anchor, Button, Group, Skeleton, Stack, Tabs, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Badge, Button, Group, Skeleton, Stack, Tabs, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, ArrowLeft, Pencil } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -7,7 +7,7 @@ import { HISTORY_SECTIONS, VITAL_KINDS, type HistorySection, type VitalKind } fr
 import { ApiError } from "../../lib/api.ts";
 import { BriefPanel, useBrief } from "./BriefPanel.tsx";
 import { summaryQuery } from "./summaryQuery.ts";
-import { formatDate } from "../../lib/format.ts";
+import { deceasedLabel, formatDate } from "../../lib/format.ts";
 import { PatientDrawer, type DrawerState } from "../patients/PatientDrawer.tsx";
 import { HistoryPanel } from "./HistoryPanel.tsx";
 import { SummaryPanel, SummarySkeleton } from "./SummaryPanel.tsx";
@@ -69,7 +69,7 @@ export function PatientChartPage() {
   }
 
   const { patient, asOf, briefEnabled } = q.data;
-  const facts = [patient.gender, patient.birthDate ? formatDate(patient.birthDate) : "Date of birth not recorded", patient.age !== null ? `${patient.age} y` : null].filter(Boolean);
+  const facts = [patient.gender, patient.birthDate ? formatDate(patient.birthDate) : "Date of birth not recorded", patient.age !== null && !patient.deceased ? `${patient.age} y` : null].filter(Boolean);
 
   return (
     <Stack gap="md" maw={1100} mx="auto">
@@ -80,6 +80,12 @@ export function PatientChartPage() {
           <Text c="dimmed" tt="capitalize">
             {facts.join(" · ")}
           </Text>
+          {patient.deceased && (
+            <Badge variant="default" size="lg" radius="sm" tt="none">
+              {deceasedLabel(patient.deceased)}
+              {patient.age !== null ? ` · aged ${patient.age}` : ""}
+            </Badge>
+          )}
         </div>
         <Button variant="default" leftSection={<Pencil size={16} aria-hidden />} onClick={() => setDrawer({ mode: "edit", id: patient.id })}>
           Edit

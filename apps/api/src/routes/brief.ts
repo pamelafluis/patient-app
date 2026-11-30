@@ -42,16 +42,20 @@ export function briefRoutes({ fhir, today, now, model, timeoutMs }: BriefDeps) {
     const id = c.req.param("id");
     const signal = c.req.raw.signal;
     const asOf = await today();
-    const [patient, records] = await Promise.all([fhir.get(`Patient/${encodeURIComponent(id)}`, signal), gatherRecords(fhir, id, asOf, signal)]);
+    const read = fhir.get(`Patient/${encodeURIComponent(id)}`, signal);
+    // The birth date is used here to judge blood pressure; it is not passed on to the model.
+    const birthDate = read.then((p) => toDetail(p.body, asOf).birthDate, () => "");
+    const [patient, records] = await Promise.all([read, gatherRecords(fhir, id, asOf, signal, birthDate)]);
     if (records.failure) return c.json({ error: "upstream", message: records.failure }, 502);
     const { since, facts, notIncluded, littleData } = records;
 
     // Age and gender only: no name, identifiers or birth date leave the app.
-    const { age, gender } = toDetail(patient.body, asOf);
+    const { age, gender, deceased } = toDetail(patient.body, asOf);
+    const who = { age, gender, ...(deceased ? { deceased: true as const } : {}) };
     // With no records there is nothing to word, and nothing a line could cite.
-    const checked = facts.length ? checkReply(await ask(model, { asOf, since, patient: { age, gender }, facts, notIncluded }, signal), facts) : NOTHING;
+    const checked = facts.length ? checkReply(await ask(model, { asOf, since, patient: who, facts, notIncluded }, signal), facts) : NOTHING;
 
-    const brief: Brief = { preparedAt: now().toISOString(), asOf, since, notIncluded, littleData, ...checked };
+    const brief: Brief = { preparedAt: now().toISOString(), asOf, since, notIncluded, littleData, ...(deceased ? { deceased } : {}), ...checked };
     return c.json(brief);
   });
 

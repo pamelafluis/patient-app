@@ -59,7 +59,10 @@ export interface PatientListItem {
   gender: Gender | "unknown";
   /** As stored; may be partial ("1950", "1950-03") or empty. */
   birthDate: string;
+  /** Whole years today, or at death. Null when it can't be known. */
   age: number | null;
+  /** Present when the record says the patient has died; the date may not be given. */
+  deceased?: { date?: string };
 }
 
 export interface PatientPage {

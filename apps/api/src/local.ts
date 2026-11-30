@@ -6,7 +6,7 @@ import { envConfigProvider } from "./config.ts";
 // Local development only: no login. Refuses to run inside Lambda.
 if (process.env.AWS_LAMBDA_FUNCTION_NAME) throw new Error("local.ts must not run on Lambda");
 
-// No AI model yet. BRIEF_MODEL_ID=rules or fake shows the brief; unset hides it.
+// BRIEF_MODEL_ID=rules (what is deployed) or fake (for tests) shows the brief; unset hides it.
 const standIns = new Map([
   ["fake", fakeBriefModel],
   ["rules", rulesBriefModel],

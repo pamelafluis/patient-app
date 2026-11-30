@@ -13,9 +13,11 @@ bun run apps/api/src/local.ts   # API on :8787, no login
 cd apps/web && bun run dev      # web on :5173, proxies /api
 ```
 
-To try the pre-visit brief locally, set `BRIEF_MODEL_ID=rules` in `.env`, restart the API and open the Brief tab on a chart. This is the rule-based baseline, not AI. `fake` selects the simpler stub the tests use.
+To try the pre-visit brief locally, set `BRIEF_MODEL_ID=rules` in `.env`, restart the API and open the Brief tab on a chart. The brief is written by rules, not AI, and the same rules run on AWS. `fake` selects the simpler stub the tests use.
 
 Local runs have no login: the web app only asks for one when it finds `/config.json`, which exists only on AWS.
+
+`bun run compare:brief` runs the rules on synthetic patients and writes a report. Adding `--live` also calls Bedrock models, which costs money and needs approval (see plan section 3).
 
 ## Tests
 

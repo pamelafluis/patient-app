@@ -2,7 +2,7 @@
  * The rule-based baseline a real model has to beat (docs/plan.md section 3). No AI, no network
  * and no cost. It words only what code can decide, so it can leave things out but not invent them.
  */
-import { VITAL_LABELS, type BriefLine, type VitalKind } from "@patient-app/shared";
+import { dateValue, VITAL_LABELS, type BriefLine, type VitalKind } from "@patient-app/shared";
 import type { BriefFact, BriefInput, BriefModel } from "./model.ts";
 
 /** About ten lines in all, as the screen is meant to be read in under a minute. */
@@ -23,11 +23,11 @@ const valueOf = (f: BriefFact) => f.label.slice(VITAL_LABELS[vitalOf(f)!].length
 const plain = (label: string) => label.replace(/ \((disorder|finding|substance|organism)\)/gi, "");
 
 /** "A; B; C", saying so when there are more than are named. Labels can hold commas, so semicolons separate them. */
-const names = (facts: BriefFact[]) =>
+const names = (facts: BriefFact[], limit = NAMED) =>
   `${facts
-    .slice(0, NAMED)
+    .slice(0, limit)
     .map((f) => plain(f.label))
-    .join("; ")}${facts.length > NAMED ? "; and others in the chart" : ""}`;
+    .join("; ")}${facts.length > limit ? "; and others in the chart" : ""}`;
 
 /** The same drug prescribed and reported with different directions. */
 function doseConflicts(facts: BriefFact[]) {
@@ -44,14 +44,17 @@ function doseConflicts(facts: BriefFact[]) {
     });
 }
 
-function write({ facts }: BriefInput) {
+function write({ facts, patient }: BriefInput) {
   const latest = facts.filter(isLatest);
   const conditions = facts
     .filter((f) => f.kind === "condition" && !SOCIAL.test(f.label))
-    // Disorders ahead of findings and the rest; otherwise record order.
-    .sort((a, b) => Number(b.label.endsWith("(disorder)")) - Number(a.label.endsWith("(disorder)")));
+    // Disorders ahead of findings and the rest, then newest first, so the limit cuts the oldest.
+    .sort((a, b) => Number(b.label.endsWith("(disorder)")) - Number(a.label.endsWith("(disorder)")) || dateValue(b.date) - dateValue(a.date) || 0);
   const medications = facts.filter((f) => f.kind === "medication");
-  const allergies = facts.filter((f) => f.kind === "allergy" && !/inactive|resolved/i.test(f.status ?? ""));
+  // Anaphylaxis first. Every allergy is named, since leaving one out can harm.
+  const allergies = facts
+    .filter((f) => f.kind === "allergy" && !/inactive|resolved/i.test(f.status ?? ""))
+    .sort((a, b) => Number(/anaphyla/i.test(b.label)) - Number(/anaphyla/i.test(a.label)));
   const conflicts = doseConflicts(facts);
   const highBp = latest.find((f) => vitalOf(f) === "bp" && /above goal|review now/.test(f.note!));
 
@@ -74,7 +77,7 @@ function write({ facts }: BriefInput) {
   const openItems: BriefLine[] = [];
   if (highBp) openItems.push(line(`Latest blood pressure ${valueOf(highBp)} ${highBp.note!.includes("review now") ? "needs review now" : "is above goal"}.`, highBp));
   for (const c of conflicts) openItems.push(line(`${c.name} is recorded two ways: ${c.prescribed.label}; ${c.reported.label}.`, c.prescribed, c.reported));
-  if (allergies.length) openItems.push(line(`Allergies: ${names(allergies)}.`, ...allergies.slice(0, NAMED)));
+  if (allergies.length) openItems.push(line(`Allergies: ${names(allergies, allergies.length)}.`, ...allergies));
   const bp = latest.find((f) => vitalOf(f) === "bp");
   if (bp?.ago?.endsWith("y ago")) openItems.push(line(`Last blood pressure reading was ${bp.ago}.`, bp));
   if (conditions.length) openItems.push(line(`Active conditions: ${names(conditions)}.`, ...conditions.slice(0, NAMED)));
@@ -87,7 +90,8 @@ function write({ facts }: BriefInput) {
 
   // A record with only quiet facts still gets one line.
   if (!changes.length && !openItems.length && !ask.length && facts[0]) openItems.push(line(`On record: ${plain(facts[0].label)}.`, facts[0]));
-  return { changes: changes.slice(0, LIMITS.changes), openItems: openItems.slice(0, LIMITS.openItems), ask: ask.slice(0, LIMITS.ask) };
+  // There is no one to ask when the patient has died.
+  return { changes: changes.slice(0, LIMITS.changes), openItems: openItems.slice(0, LIMITS.openItems), ask: patient.deceased ? [] : ask.slice(0, LIMITS.ask) };
 }
 
 export const rulesBriefModel: BriefModel = { generate: async (input) => write(input) };
