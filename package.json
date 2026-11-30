@@ -18,6 +18,7 @@
     "seed:load": "bun scripts/seed/load.ts",
     "seed:manifest": "bun scripts/seed/manifest.ts",
     "seed:cleanup": "bun scripts/seed/cleanup.ts",
+    "compare:brief": "bun scripts/seed/compare-brief.ts",
     "test:synthetic": "bun test ./scripts/seed/synthetic.live.ts",
     "test:synthetic:e2e": "cd apps/web && bunx playwright test -c playwright.synthetic.config.ts"
   },
