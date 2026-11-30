@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ActionIcon, AppShell, Group, Skeleton, Text, TextInput, Anchor, Kbd } from "@mantine/core";
+import { ActionIcon, AppShell, Button, Group, Skeleton, Text, TextInput, Anchor, Kbd } from "@mantine/core";
 import { Heart, LogOut, Search } from "lucide-react";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { getSignOut } from "./lib/auth.tsx";
@@ -66,9 +66,15 @@ export function App() {
           <Group gap="xs" wrap="nowrap">
             <HeaderSearch />
             {getSignOut() && (
-              <ActionIcon variant="subtle" size="lg" aria-label="Sign out" onClick={() => getSignOut()?.()}>
-                <LogOut size={18} aria-hidden />
-              </ActionIcon>
+              <>
+                {/* Labelled where there is room; icon only on narrow screens. CSS shows exactly one. */}
+                <Button visibleFrom="sm" variant="subtle" leftSection={<LogOut size={18} aria-hidden />} onClick={() => getSignOut()?.()}>
+                  Sign out
+                </Button>
+                <ActionIcon hiddenFrom="sm" variant="subtle" size="lg" aria-label="Sign out" onClick={() => getSignOut()?.()}>
+                  <LogOut size={18} aria-hidden />
+                </ActionIcon>
+              </>
             )}
           </Group>
         </Group>
