@@ -48,6 +48,10 @@ bun test infra
 - Use `bun run test`, not `bun test`: the script runs the web tests separately, from inside `apps/web`.
 - The browser tests use the installed Microsoft Edge and a mocked `/api`, so they never call the real FHIR server. Playwright starts its own dev server on port 5199, which must be free.
 
+### Synthetic data tests
+
+These use the FHIR server in `.env` and are not part of `bun run test`. Commands and the approval needed before loading are in [docs/synthetic-data-plan.md](docs/synthetic-data-plan.md).
+
 ## Architecture on AWS
 
 ```

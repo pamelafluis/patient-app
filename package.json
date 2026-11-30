@@ -8,12 +8,18 @@
     "infra"
   ],
   "scripts": {
-    "test": "bun test apps/api packages infra && cd apps/web && bun test",
+    "test": "bun test apps/api packages infra scripts && cd apps/web && bun test",
     "build": "cd apps/web && bun run build",
     "synth": "cd infra && bunx cdk synth",
     "deploy": "bun run build && cd infra && bunx cdk deploy",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test:e2e": "cd apps/web && bunx playwright test"
+    "test:e2e": "cd apps/web && bunx playwright test",
+    "seed:audit": "bun scripts/seed/audit.ts",
+    "seed:load": "bun scripts/seed/load.ts",
+    "seed:manifest": "bun scripts/seed/manifest.ts",
+    "seed:cleanup": "bun scripts/seed/cleanup.ts",
+    "test:synthetic": "bun test ./scripts/seed/synthetic.live.ts",
+    "test:synthetic:e2e": "cd apps/web && bunx playwright test -c playwright.synthetic.config.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

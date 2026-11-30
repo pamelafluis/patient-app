@@ -7,3 +7,5 @@ cdk.out/
 *.log
 test-results/
 playwright-report/
+scripts/seed/out/
+apps/web/demo/out/
