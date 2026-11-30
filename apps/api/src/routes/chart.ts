@@ -1,42 +1,35 @@
 import { Hono } from "hono";
 import {
   HISTORY_SECTIONS,
-  LOINC,
-  VITAL_CODES,
   VITAL_KINDS,
   type ChartSummary,
   type HistoryItem,
   type HistoryPage,
   type HistorySection,
-  type Section,
   type VitalHistory,
   type VitalKind,
-  type VitalReading,
 } from "@patient-app/shared";
+import {
+  activeConditions,
+  activeMedications,
+  codeParam,
+  HISTORY_PAGE,
+  historySearch,
+  isMedicationRecord,
+  latestVitals,
+  nonNull,
+  resourcesOf,
+  section,
+  VITALS_PAGE,
+  type Bundle,
+} from "../chart-loaders.ts";
 import type { ConfigProvider } from "../config.ts";
-import { describeFhirError } from "../errors.ts";
-import { FhirClient, FhirError } from "../fhir/client.ts";
+import { FhirClient } from "../fhir/client.ts";
 import { nextLinkOf, OFFSET_PAGING, signCursor, verifyCursor } from "../fhir/paging.ts";
-import { includedMedications, toCondition, toHistoryItem, toMedication } from "../mappers/clinical.ts";
+import { includedMedications, toHistoryItem } from "../mappers/clinical.ts";
 import { toDetail } from "../mappers/patient.ts";
 import { readingsOf } from "../mappers/vitals.ts";
 
-type Json = Record<string, any>;
-type Bundle = { entry?: { resource?: Json }[]; link?: { relation?: string; url?: string }[] };
-
-const resourcesOf = (b: Bundle): Json[] => (b.entry ?? []).map((e) => e.resource).filter((r): r is Json => !!r);
-const codeParam = (kinds: readonly VitalKind[]) =>
-  kinds
-    .flatMap((k) => VITAL_CODES[k])
-    .map((c) => `${LOINC}|${c}`)
-    .join(",");
-const nonNull = <T>(x: T | null): x is T => x !== null;
-
-const VITALS_PAGE = 50;
-const LIST_PAGE = 50;
-const HISTORY_PAGE = 20;
-/** The per-vital fallback asks for a few, in case the newest is cancelled or has no value. */
-const FALLBACK_COUNT = 5;
 const PAST_MED_STATUS = "completed,stopped,on-hold";
 
 export interface ChartDeps {
@@ -48,80 +41,17 @@ export interface ChartDeps {
 export function chartRoutes({ config, fhir, today }: ChartDeps) {
   const app = new Hono();
 
-  /** A failing section reports itself; the rest of the chart still loads. */
-  async function section<T>(load: () => Promise<{ data: T; notice?: string }>, signal: AbortSignal): Promise<Section<T>> {
-    try {
-      return { status: "ok", ...(await load()) };
-    } catch (e) {
-      if (e instanceof FhirError && !signal.aborted) {
-        return { status: "error", message: describeFhirError(e).message };
-      }
-      throw e;
-    }
-  }
-
-  async function latestVitals(id: string, signal: AbortSignal) {
-    const q = new URLSearchParams({ patient: id, code: codeParam(VITAL_KINDS), _sort: "-date", _count: String(VITALS_PAGE), ...OFFSET_PAGING });
-    const { body } = await fhir.get<Bundle>(`Observation?${q}`, signal);
-    const resources = resourcesOf(body);
-    const truncated = !!nextLinkOf(body);
-    const out = {} as Record<VitalKind, VitalReading | null>;
-    await Promise.all(
-      VITAL_KINDS.map(async (kind) => {
-        let reading = readingsOf(resources, kind)[0] ?? null;
-        // Not in the newest page and there is more: ask for this vital alone before saying "no reading".
-        if (!reading && truncated) {
-          const one = new URLSearchParams({ patient: id, code: codeParam([kind]), _sort: "-date", _count: String(FALLBACK_COUNT), ...OFFSET_PAGING });
-          const res = await fhir.get<Bundle>(`Observation?${one}`, signal);
-          reading = readingsOf(resourcesOf(res.body), kind)[0] ?? null;
-        }
-        out[kind] = reading;
-      }),
-    );
-    return { data: out };
-  }
-
-  async function activeConditions(id: string, signal: AbortSignal) {
-    const q = new URLSearchParams({ patient: id, "clinical-status": "active,recurrence,relapse", _count: String(LIST_PAGE) });
-    const { body } = await fhir.get<Bundle>(`Condition?${q}`, signal);
-    const items = resourcesOf(body)
-      .filter((r) => r.resourceType === "Condition")
-      .map(toCondition)
-      .filter(nonNull);
-    return { data: { items, more: !!nextLinkOf(body) } };
-  }
-
-  /** Prescribed (MedicationRequest) and Reported (MedicationStatement) are fetched separately and never merged. */
-  async function activeMedications(id: string, signal: AbortSignal) {
-    const requestQ = new URLSearchParams({ patient: id, status: "active", _include: "MedicationRequest:medication", _count: String(LIST_PAGE) });
-    const statementQ = new URLSearchParams({ patient: id, status: "active", _count: String(LIST_PAGE) });
-    const [req, stmt] = await Promise.allSettled([
-      fhir.get<Bundle>(`MedicationRequest?${requestQ}`, signal),
-      fhir.get<Bundle>(`MedicationStatement?${statementQ}`, signal),
-    ]);
-    if (req.status === "rejected" && stmt.status === "rejected") throw req.reason;
-    if (signal.aborted) throw signal.reason;
-    const bundles = [req, stmt].flatMap((r) => (r.status === "fulfilled" ? [r.value.body] : []));
-    const items = bundles
-      .flatMap((b) => {
-        const rs = resourcesOf(b);
-        const inc = includedMedications(rs);
-        return rs.filter((r) => r.resourceType === "MedicationRequest" || r.resourceType === "MedicationStatement").map((r) => toMedication(r, inc));
-      })
-      .filter(nonNull);
-    // One source failing must not look like "none recorded": say which half is missing.
-    const notice = req.status === "rejected" ? "Prescriptions couldn't be loaded." : stmt.status === "rejected" ? "Reported medications couldn't be loaded." : undefined;
-    return { data: { items, more: bundles.some((b) => !!nextLinkOf(b)) }, notice };
-  }
-
   app.get("/api/patients/:id/summary", async (c) => {
     const id = encodeURIComponent(c.req.param("id"));
     const signal = c.req.raw.signal;
     const [patient, vitals, conditions, medications, asOf] = await Promise.all([
       fhir.get(`Patient/${id}`, signal),
-      section(() => latestVitals(id, signal), signal),
-      section(() => activeConditions(id, signal), signal),
-      section(() => activeMedications(id, signal), signal),
+      section(() => latestVitals(fhir, id, signal), signal),
+      section(async () => ({ data: (await activeConditions(fhir, id, signal)).data }), signal),
+      section(async () => {
+        const { data, notice } = await activeMedications(fhir, id, signal);
+        return { data, notice };
+      }, signal),
       today(),
     ]);
     const summary: ChartSummary = { patient: toDetail(patient.body, asOf, patient.etag), asOf, vitals, conditions, medications };
@@ -174,7 +104,7 @@ export function chartRoutes({ config, fhir, today }: ChartDeps) {
         .flatMap((bundle) => {
           const rs = resourcesOf(bundle);
           const inc = includedMedications(rs);
-          return rs.filter((r) => r.resourceType === "MedicationRequest" || r.resourceType === "MedicationStatement").map((r) => toHistoryItem("medications", r, inc));
+          return rs.filter(isMedicationRecord).map((r) => toHistoryItem("medications", r, inc));
         })
         .filter(nonNull);
       const nextA = a ? nextLinkOf(a.body) : undefined;
@@ -183,14 +113,7 @@ export function chartRoutes({ config, fhir, today }: ChartDeps) {
       return c.json(page);
     }
 
-    const first: Record<Exclude<HistorySection, "medications">, string> = {
-      conditions: search("Condition", { "clinical-status": "resolved,inactive,remission" }),
-      allergies: search("AllergyIntolerance"),
-      encounters: search("Encounter", { _sort: "-date" }),
-      procedures: search("Procedure", { _sort: "-date" }),
-      immunizations: search("Immunization", { _sort: "-date" }),
-    };
-    const { body } = await fhir.get<Bundle>(cursor ? await verify(cursor) : first[name], signal);
+    const { body } = await fhir.get<Bundle>(cursor ? await verify(cursor) : historySearch(name, patient), signal);
     const next = nextLinkOf(body);
     const page: HistoryPage = {
       items: resourcesOf(body)
