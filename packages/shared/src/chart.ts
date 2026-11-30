@@ -74,6 +74,8 @@ export interface ChartSummary {
   patient: PatientDetail;
   /** The date readings are measured against (the demo date when one is set). */
   asOf: string;
+  /** False when no brief model is configured; the app then hides the Brief tab. */
+  briefEnabled: boolean;
   vitals: Section<Record<VitalKind, VitalReading | null>>;
   conditions: Section<{ items: ConditionItem[]; more: boolean }>;
   medications: Section<{ items: MedicationItem[]; more: boolean }>;

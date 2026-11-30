@@ -36,9 +36,10 @@ export interface ChartDeps {
   config: ConfigProvider;
   fhir: FhirClient;
   today: () => Promise<string>;
+  briefEnabled: boolean;
 }
 
-export function chartRoutes({ config, fhir, today }: ChartDeps) {
+export function chartRoutes({ config, fhir, today, briefEnabled }: ChartDeps) {
   const app = new Hono();
 
   app.get("/api/patients/:id/summary", async (c) => {
@@ -54,7 +55,7 @@ export function chartRoutes({ config, fhir, today }: ChartDeps) {
       }, signal),
       today(),
     ]);
-    const summary: ChartSummary = { patient: toDetail(patient.body, asOf, patient.etag), asOf, vitals, conditions, medications };
+    const summary: ChartSummary = { patient: toDetail(patient.body, asOf, patient.etag), asOf, briefEnabled, vitals, conditions, medications };
     return c.json(summary);
   });
 

@@ -1,6 +1,6 @@
 # AI pre-visit brief: UI spec
 
-Part of [plan.md](plan.md), phase 8. Not built yet. The server side is in plan.md, section 3.
+Part of [plan.md](plan.md), phase 8. The screen is not built yet. The server side is in plan.md, section 3, and is built with a fake model.
 
 **User:** a clinician about to see a patient. **Goal:** see what changed, what is open and what to ask, and check any line against the record it came from.
 
@@ -33,7 +33,26 @@ Part of [plan.md](plan.md), phase 8. Not built yet. The server side is in plan.m
 ```
 
 - About ten lines in total, so it can be read in under a minute.
-- "Changed since" shows the date the server chose: the last encounter before the "as of" date, or 12 months back if there is none.
+- "Changed since" shows the date the server chose: see [The "since" date](#the-since-date).
+
+## The "since" date
+
+The date of the patient's last visit before the "as of" date. If there isn't one, 12 months before the "as of" date. The server chooses it, in [facts.ts](../apps/api/src/brief/facts.ts).
+
+- **"As of" date:** today (the UTC date), or `DEMO_AS_OF` when set.
+- **Last visit:** the latest encounter start date strictly before the "as of" date, so a visit on that day doesn't count. Cancelled, planned, entered-in-error and undated encounters are ignored.
+- **Any kind of encounter counts**, including a minor or administrative one. A very recent one leaves little to report as changed. This is accepted for the first version.
+- **Fallback:** 12 months back, when no encounter qualifies or encounters couldn't be loaded. In the second case the brief also lists encounters as not included.
+- **Only the newest 20 encounters are read.** If there are more, the brief says so only when none of those 20 gave a last visit.
+
+For each vital, the brief takes the latest reading and compares it with the newest reading on or before the "since" date. With a "since" date of 3 Mar 2026:
+
+| Blood pressure readings | What the brief gets |
+|---|---|
+| 2 Nov 2026: 152/94; 3 Mar 2026: 132/84 | Both, so it can say it rose |
+| 2 Nov 2026: 152/94; 1 Jun 2026: 140/90; 10 Jan 2026: 128/80 | 152/94 and 128/80; the June reading is left out |
+| 2 Nov 2026: 152/94 only | 152/94, with nothing to compare |
+| 10 Jan 2026: 128/80 only | 128/80 as the latest, with no change since the "since" date |
 
 ## States
 
@@ -42,7 +61,7 @@ Part of [plan.md](plan.md), phase 8. Not built yet. The server side is in plan.m
 | Not yet prepared | One sentence on what it reads, the AI notice, **Prepare brief** button |
 | Preparing | Skeleton lines, "Reading the record…", **Cancel**; the prepare button is disabled |
 | Ready | The layout above |
-| Partial | Yellow alert naming each section that couldn't be loaded, or was only partly read because it has more pages |
+| Partial | Yellow alert naming each section that couldn't be loaded, or was only partly read because it has more pages. Partly read encounters are named only when no last visit was found (see [The "since" date](#the-since-date)) |
 | Empty section | "Nothing found in the records included". Never "none", which would claim more than we know |
 | Very little data | The brief, plus "This record has little recent data" |
 | Lines removed | A count under the brief. Hidden when zero |

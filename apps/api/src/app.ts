@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { createPatientInputSchema, MAX_TZ_OFFSET_HOURS, todayIn } from "@patient-app/shared";
+import { BriefError, type BriefModel } from "./brief/model.ts";
 import type { ConfigProvider } from "./config.ts";
 import { ConfigError } from "./config.ts";
 import { describeFhirError } from "./errors.ts";
 import { FhirClient, FhirError } from "./fhir/client.ts";
 import { CursorError } from "./fhir/paging.ts";
+import { briefRoutes } from "./routes/brief.ts";
 import { chartRoutes } from "./routes/chart.ts";
 import { patientRoutes } from "./routes/patients.ts";
 
@@ -13,6 +15,9 @@ export interface AppOptions {
   fetch?: typeof fetch;
   now?: () => Date;
   retryDelayMs?: number;
+  /** The pre-visit brief's model. Absent turns the feature off. */
+  briefModel?: BriefModel;
+  briefTimeoutMs?: number;
 }
 
 /** Assembles the app: shared middleware, the error handler and the route modules in routes/. */
@@ -38,6 +43,7 @@ export function createApp(opts: AppOptions) {
       console.error("config error:", err.message);
       return c.json({ error: "config", message: "Server configuration is invalid." }, 500);
     }
+    if (err instanceof BriefError) return c.json({ error: `brief-${err.kind}`, message: err.message }, err.status);
     if (err instanceof FhirError) {
       const { status, message } = describeFhirError(err);
       return c.json({ error: err.kind, message }, status);
@@ -47,7 +53,8 @@ export function createApp(opts: AppOptions) {
   });
 
   app.route("/", patientRoutes({ config: opts.config, fhir, today, writeSchema }));
-  app.route("/", chartRoutes({ config: opts.config, fhir, today }));
+  app.route("/", chartRoutes({ config: opts.config, fhir, today, briefEnabled: !!opts.briefModel }));
+  app.route("/", briefRoutes({ fhir, today, now, model: opts.briefModel, timeoutMs: opts.briefTimeoutMs ?? 20_000 }));
 
   return app;
 }
