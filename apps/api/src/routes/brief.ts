@@ -44,14 +44,14 @@ export function briefRoutes({ fhir, today, now, model, timeoutMs }: BriefDeps) {
     const asOf = await today();
     const [patient, records] = await Promise.all([fhir.get(`Patient/${encodeURIComponent(id)}`, signal), gatherRecords(fhir, id, asOf, signal)]);
     if (records.failure) return c.json({ error: "upstream", message: records.failure }, 502);
-    const { since, facts, notIncluded } = records;
+    const { since, facts, notIncluded, littleData } = records;
 
     // Age and gender only: no name, identifiers or birth date leave the app.
     const { age, gender } = toDetail(patient.body, asOf);
     // With no records there is nothing to word, and nothing a line could cite.
     const checked = facts.length ? checkReply(await ask(model, { asOf, since, patient: { age, gender }, facts, notIncluded }, signal), facts) : NOTHING;
 
-    const brief: Brief = { preparedAt: now().toISOString(), asOf, since, notIncluded, ...checked };
+    const brief: Brief = { preparedAt: now().toISOString(), asOf, since, notIncluded, littleData, ...checked };
     return c.json(brief);
   });
 

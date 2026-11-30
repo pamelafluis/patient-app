@@ -11,6 +11,27 @@ export const person = (n: number, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+export const brief = {
+  preparedAt: "2026-11-24T10:42:00Z",
+  asOf: "2026-11-24",
+  since: "2026-03-03",
+  changes: [{ text: "Blood pressure rose from 132/84 to 148/92.", sources: ["S2", "S1"] }],
+  openItems: [{ text: "Latest blood pressure is above goal.", sources: ["S1"] }],
+  ask: [
+    { text: "Are you taking lisinopril every day?", sources: ["S3"] },
+    { text: "Did the flu vaccine cause any problems?", sources: ["S4"] },
+  ],
+  sources: [
+    { id: "S1", kind: "vital", label: "Blood pressure 148/92 mmHg", date: "2026-11-02", link: { tab: "trends", vital: "bp" } },
+    { id: "S2", kind: "vital", label: "Blood pressure 132/84 mmHg", date: "2026-03-03", link: { tab: "trends", vital: "bp" } },
+    { id: "S3", kind: "medication", label: "Lisinopril, 10 mg daily (prescribed)", status: "active", link: { tab: "summary" } },
+    { id: "S4", kind: "immunization", label: "Influenza vaccine", date: "2026-10-05", status: "completed", link: { tab: "history", section: "immunizations" } },
+  ],
+  notIncluded: [{ section: "immunizations", reason: "failed" }],
+  littleData: false,
+  dropped: 1,
+};
+
 export interface FakeApi {
   /** Every request the page made, e.g. "GET /api/patients?cursor=c1". */
   requests: string[];
@@ -44,6 +65,7 @@ export async function fakeApi(page: Page, total = 95): Promise<FakeApi> {
         return json({
           patient: { ...person(n), given: "Test", family: "Person", version: 'W/"1"' },
           asOf: "2026-11-24",
+          briefEnabled: true,
           vitals: ok({
             bp: { text: "148/92", systolic: 148, diastolic: 92, unit: "mmHg", date: "2026-11-02" },
             heartRate: { text: "76", value: 76, unit: "/min", date: "2026-11-02" },
@@ -67,6 +89,7 @@ export async function fakeApi(page: Page, total = 95): Promise<FakeApi> {
       }
       return json({ items: [{ id: "h1", title: "Influenza", status: "Resolved", date: "2020-02-02" }] });
     }
+    if (req.method() === "POST" && /^\/api\/patients\/p\d+\/brief$/.test(url.pathname)) return json(brief);
     const one = /^\/api\/patients\/(p\d+)$/.exec(url.pathname);
     if (one && req.method() === "GET") {
       return json({ ...person(Number(one[1]!.slice(1))), given: "Test", family: "Person", version: 'W/"1"' });

@@ -45,6 +45,8 @@ export interface Brief {
   /** Only the records some line cites. */
   sources: BriefSource[];
   notIncluded: BriefGap[];
+  /** Everything loaded, yet no record is dated within the 12 months before `asOf`. */
+  littleData: boolean;
   /** Lines removed because they couldn't be matched to a record. */
   dropped: number;
 }

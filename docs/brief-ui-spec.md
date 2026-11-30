@@ -1,6 +1,6 @@
 # AI pre-visit brief: UI spec
 
-Part of [plan.md](plan.md), phase 8. The screen is not built yet. The server side is in plan.md, section 3, and is built with a fake model.
+Part of [plan.md](plan.md), phase 8. The screen and the server side (plan.md, section 3) are built with a fake model; no real model is connected yet.
 
 **User:** a clinician about to see a patient. **Goal:** see what changed, what is open and what to ask, and check any line against the record it came from.
 
@@ -63,7 +63,7 @@ For each vital, the brief takes the latest reading and compares it with the newe
 | Ready | The layout above |
 | Partial | Yellow alert naming each section that couldn't be loaded, or was only partly read because it has more pages. Partly read encounters are named only when no last visit was found (see [The "since" date](#the-since-date)) |
 | Empty section | "Nothing found in the records included". Never "none", which would claim more than we know |
-| Very little data | The brief, plus "This record has little recent data" |
+| Very little data | The brief, plus "This record has little recent data". Shown when every section loaded and no record is dated within the 12 months before the "as of" date |
 | Lines removed | A count under the brief. Hidden when zero |
 | Error | `SectionError` (from `SummaryPanel.tsx`) with **Retry**. A model timeout and "too many requests" have their own wording. If every line was removed, it is an error, not an empty brief |
 

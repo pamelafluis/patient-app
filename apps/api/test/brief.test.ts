@@ -158,6 +158,13 @@ describe("POST /api/patients/:id/brief", () => {
     expect(inputs).toHaveLength(0);
   });
 
+  test("little recent data is flagged only when everything loaded and nothing is from the last 12 months", async () => {
+    const old = { Observation: bundle([bp("2024-09-01", 126, 78)]) };
+    expect((await setup(old).prepare()).body.littleData).toBe(true);
+    expect((await setup(record).prepare()).body.littleData).toBe(false);
+    expect((await setup(old, { status: { Immunization: 500 } }).prepare()).body.littleData).toBe(false);
+  });
+
   test("uncited and mismatched lines are removed and counted", async () => {
     const reply = {
       changes: [{ text: "Blood pressure is now 152/94.", sources: ["S1"] }],

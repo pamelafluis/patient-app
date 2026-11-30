@@ -5,6 +5,7 @@ import { AlertCircle, ArrowLeft, Pencil } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { HISTORY_SECTIONS, VITAL_KINDS, type HistorySection, type VitalKind } from "@patient-app/shared";
 import { ApiError } from "../../lib/api.ts";
+import { BriefPanel, useBrief } from "./BriefPanel.tsx";
 import { summaryQuery } from "./summaryQuery.ts";
 import { formatDate } from "../../lib/format.ts";
 import { PatientDrawer, type DrawerState } from "../patients/PatientDrawer.tsx";
@@ -12,19 +13,22 @@ import { HistoryPanel } from "./HistoryPanel.tsx";
 import { SummaryPanel, SummarySkeleton } from "./SummaryPanel.tsx";
 import { TrendsPanel } from "./TrendsPanel.tsx";
 
-const TABS = ["summary", "trends", "history"] as const;
+const TABS = ["summary", "brief", "trends", "history"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Which tab, vital and history section are showing lives in the URL, so Back and refresh keep them. */
 export function PatientChartPage() {
   const { id = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const tab: Tab = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? (params.get("tab") as Tab) : "summary";
+  const asked: Tab = (TABS as readonly string[]).includes(params.get("tab") ?? "") ? (params.get("tab") as Tab) : "summary";
   const vital: VitalKind = (VITAL_KINDS as readonly string[]).includes(params.get("vital") ?? "") ? (params.get("vital") as VitalKind) : "bp";
   const section: HistorySection = (HISTORY_SECTIONS as readonly string[]).includes(params.get("section") ?? "") ? (params.get("section") as HistorySection) : "conditions";
   const [drawer, setDrawer] = useState<DrawerState>(null);
 
   const q = useQuery(summaryQuery(id));
+  // Held here, not in the tab, so switching tabs neither drops the brief nor cancels one being prepared.
+  const brief = useBrief(id);
+  const tab: Tab = asked === "brief" && !q.data?.briefEnabled ? "summary" : asked;
   // Changing tab is a step Back can undo; picking a vital or section within a tab just replaces.
   const set = (next: Record<string, string>) => setParams({ ...Object.fromEntries(params), ...next }, { replace: !("tab" in next) });
 
@@ -64,7 +68,7 @@ export function PatientChartPage() {
     );
   }
 
-  const { patient, asOf } = q.data;
+  const { patient, asOf, briefEnabled } = q.data;
   const facts = [patient.gender, patient.birthDate ? formatDate(patient.birthDate) : "Date of birth not recorded", patient.age !== null ? `${patient.age} y` : null].filter(Boolean);
 
   return (
@@ -85,12 +89,18 @@ export function PatientChartPage() {
       <Tabs value={tab} onChange={(v) => v && set({ tab: v })} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="summary">Summary</Tabs.Tab>
+          {briefEnabled && <Tabs.Tab value="brief">Brief</Tabs.Tab>}
           <Tabs.Tab value="trends">Vitals trends</Tabs.Tab>
           <Tabs.Tab value="history">Full history</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="summary">
           <SummaryPanel summary={q.data} onOpenVital={(k) => set({ tab: "trends", vital: k })} />
         </Tabs.Panel>
+        {briefEnabled && (
+          <Tabs.Panel value="brief">
+            <BriefPanel patientId={id} brief={brief} onOpen={(link) => set(link)} />
+          </Tabs.Panel>
+        )}
         <Tabs.Panel value="trends">
           <TrendsPanel patientId={patient.id} kind={vital} asOf={asOf} onKind={(k) => set({ vital: k })} />
         </Tabs.Panel>

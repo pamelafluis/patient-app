@@ -116,6 +116,7 @@ export interface BriefRecords {
   since: string;
   facts: BriefFact[];
   notIncluded: BriefGap[];
+  littleData: boolean;
   /** Set only when no section at all could be loaded. */
   failure?: string;
 }
@@ -164,5 +165,8 @@ export async function gatherRecords(fhir: FhirClient, id: string, asOf: string, 
     afterSince: !!draft.date && dateValue(day(draft.date)) > dateValue(from),
   }));
   const errors = loaded.flatMap((s) => (s.status === "error" ? [s.message] : []));
-  return { since: from, facts, notIncluded, failure: errors.length === loaded.length ? errors[0] : undefined };
+  // A section that failed could hold recent records, so nothing is claimed then.
+  const yearAgo = dateValue(yearBefore(asOf));
+  const littleData = !notIncluded.some((g) => g.reason === "failed") && !facts.some((f) => f.date && dateValue(day(f.date)) > yearAgo);
+  return { since: from, facts, notIncluded, littleData, failure: errors.length === loaded.length ? errors[0] : undefined };
 }
