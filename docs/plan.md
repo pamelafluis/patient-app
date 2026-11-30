@@ -173,7 +173,9 @@ infra/                 CDK stack     docs/plan.md
 
 **Errors:** 503 not configured, 429 throttled, 504 model timeout, 502 unusable reply (including every line dropped). A failed or truncated section is never described as "none".
 
-**Model: to be decided.** The task selects, groups and words facts that code has already worked out, so it shouldn't need a high-reasoning model. The risk to test is faithfulness. Compare on 5 to 10 synthetic patients, counting unsupported statements, wrong status or dates, important omissions and response time, then take the cheapest with no factual errors. A reply must reliably arrive within about 20 s (Lambda timeout 25 s).
+**Model: to be decided.** The task selects, groups and words facts that code has already worked out, so it shouldn't need a high-reasoning model. The risk to test is faithfulness. Compare on 5 to 10 synthetic patients, including some with long histories, counting unsupported statements, wrong status or dates, important omissions, irrelevant lines and response time, then take the cheapest with no factual errors that is clearly better than the baseline.
+
+**Baseline:** a rule-based version ([rules-model.ts](../apps/api/src/brief/rules-model.ts), `BRIEF_MODEL_ID=rules`) runs in the same comparison, on the same records and checks. It puts a high blood pressure first, flags one drug recorded with two doses, leaves out social history filed as conditions, and costs nothing. If no model is clearly better, the product owner decides whether to ship the rules instead, without the "AI-generated" notice. A reply must reliably arrive within about 20 s (Lambda timeout 25 s).
 
 | Candidate | Input / output per 1M tokens | Per brief |
 |---|---|---|

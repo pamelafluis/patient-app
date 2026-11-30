@@ -21,7 +21,7 @@ import { readingsOf } from "../mappers/vitals.ts";
 import type { BriefFact } from "./model.ts";
 
 /** A fact before it is numbered and dated against `asOf`. */
-type Draft = Pick<BriefFact, "kind" | "label" | "date" | "status" | "note" | "link">;
+type Draft = Pick<BriefFact, "kind" | "label" | "date" | "status" | "note" | "link" | "medication">;
 interface Loaded {
   facts: Draft[];
   truncated: boolean;
@@ -87,6 +87,7 @@ async function medicationFacts(fhir: FhirClient, id: string, signal: AbortSignal
         date: toHistoryItem("medications", resource, included)?.date,
         status: "active",
         link: { tab: "summary" },
+        medication: { name: med.name, dose: med.dose, source: med.source },
       };
     })
     .filter(nonNull);

@@ -13,7 +13,7 @@ bun run apps/api/src/local.ts   # API on :8787, no login
 cd apps/web && bun run dev      # web on :5173, proxies /api
 ```
 
-To try the pre-visit brief locally, set `BRIEF_MODEL_ID=fake` in `.env`, restart the API and open the Brief tab on a chart. It uses a rule-based stand-in, not AI.
+To try the pre-visit brief locally, set `BRIEF_MODEL_ID=rules` in `.env`, restart the API and open the Brief tab on a chart. This is the rule-based baseline, not AI. `fake` selects the simpler stub the tests use.
 
 Local runs have no login: the web app only asks for one when it finds `/config.json`, which exists only on AWS.
 
