@@ -18,6 +18,7 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import * as deploy from "aws-cdk-lib/aws-s3-deployment";
 import * as sns from "aws-cdk-lib/aws-sns";
 import { EmailSubscription } from "aws-cdk-lib/aws-sns-subscriptions";
+import { loginBrandingAssets, loginBrandingSettings } from "./login-branding.ts";
 import type { Construct } from "constructs";
 
 export interface PatientAppProps extends StackProps {
@@ -65,8 +66,13 @@ export class PatientAppStack extends Stack {
       mfaSecondFactor: { otp: true, sms: false },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       removalPolicy: RemovalPolicy.RETAIN, // users and their MFA enrolments outlive the stack
+      // Managed login branding needs Essentials or Plus. Essentials is free up to 10,000 monthly active users.
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
     });
-    const domain = userPool.addDomain("Domain", { cognitoDomain: { domainPrefix: `patient-app-${Aws.ACCOUNT_ID}` } });
+    const domain = userPool.addDomain("Domain", {
+      cognitoDomain: { domainPrefix: `patient-app-${Aws.ACCOUNT_ID}` },
+      managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN, // branded below, to match the demo page
+    });
     const hostedUi = `https://${domain.domainName}.auth.${Aws.REGION}.amazoncognito.com`;
 
     // ---- API: Lambda behind an HTTP API with a JWT authorizer ----
@@ -202,6 +208,14 @@ export class PatientAppStack extends Stack {
       idTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.hours(12),
     });
+    // The sign-in page's look (login-branding.ts). Without a style, managed login shows an error for this client.
+    const branding = new cognito.CfnManagedLoginBranding(this, "LoginBranding", {
+      userPoolId: userPool.userPoolId,
+      clientId: client.userPoolClientId,
+      settings: loginBrandingSettings,
+      assets: loginBrandingAssets,
+    });
+    branding.node.addDependency(domain);
     const authorizer = new HttpUserPoolAuthorizer("Jwt", userPool, { userPoolClients: [client] }); // checks issuer and client
     const integration = new HttpLambdaIntegration("Lambda", fn);
     const guarded = { integration, authorizer, authorizationScopes: ["openid"] };

@@ -109,6 +109,8 @@ aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username person@
 
 The default Cognito email sender is limited to about 50 messages a day, which is plenty here.
 
+**Sign-in page.** Cognito's managed login, branded to match the demo page (teal, logo, light and dark): settings in [infra/lib/login-branding.ts](infra/lib/login-branding.ts). It needs the pool's Essentials plan, which is free up to 10,000 monthly active users.
+
 **Demo login (no mailbox).** Sign-in names must be email addresses, so the demo account uses `demo@example.com`, a reserved domain that can never receive mail. No invitation is sent and the password is permanent, so there is no first-login change. Anyone with the password can create and edit (synthetic) patients; change it or delete the user to revoke access.
 
 ```sh

@@ -108,6 +108,19 @@ describe("PatientAppStack", () => {
     expect(to("/assets/app.js")).toBe("/assets/app.js");
   });
 
+  test("the sign-in page uses managed login, branded like the demo page", () => {
+    t.hasResourceProperties("AWS::Cognito::UserPool", { UserPoolTier: "ESSENTIALS" });
+    t.hasResourceProperties("AWS::Cognito::UserPoolDomain", { ManagedLoginVersion: 2 });
+    const branding = Object.values(t.findResources("AWS::Cognito::ManagedLoginBranding"));
+    expect(branding).toHaveLength(1);
+    const props = branding[0]!.Properties;
+    expect(props.ClientId).toEqual({ Ref: expect.stringMatching(/^UserPoolWebClient/) });
+    expect(props.Settings.components.primaryButton.lightMode.defaults.backgroundColor).toBe("0b7a68ff"); // the demo page's teal
+    expect(props.Settings.categories.global.colorSchemeMode).toBe("DYNAMIC");
+    expect(props.Assets.map((a: any) => `${a.Category}/${a.ColorMode}`)).toEqual(["FORM_LOGO/LIGHT", "FORM_LOGO/DARK"]);
+    for (const a of props.Assets) expect(a.Bytes.length).toBeLessThan(1_000_000);
+  });
+
   test("the user pool is kept when the stack is deleted or the pool replaced", () => {
     t.hasResource("AWS::Cognito::UserPool", { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" });
   });
