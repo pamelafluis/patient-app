@@ -106,6 +106,19 @@ test.describe("date of birth picker", () => {
     expect(api.writes[0]!.body.birthDate).toBe("2005-03-15");
   });
 
+  test("a typed future date is refused, not changed to another date", async ({ page }) => {
+    const api = await fakeApi(page);
+    await openNew(page);
+    const dob = page.getByLabel(/Date of birth/);
+    await dob.click();
+    await dob.pressSequentially("2027-03-14");
+    await page.keyboard.press("Tab");
+    await expect(dob).toHaveValue("2027-03-14");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Date of birth can't be in the future")).toBeVisible();
+    expect(api.writes).toEqual([]);
+  });
+
   test("tomorrow is not selectable", async ({ page }) => {
     await fakeApi(page);
     await openNew(page);
