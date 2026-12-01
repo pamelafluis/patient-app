@@ -54,7 +54,7 @@ Open <http://localhost:5173/patients>.
 | Type a known surname quickly in one go: every letter stays in the box, and the address bar ends in `?q=` plus the full text | patients.e2e: "fast typing keeps every character and filters the list" (also search.test: "typing in the box shows the text and updates the URL…") |
 | After about half a second the list narrows to matching patients | list.test: "a 2+ character search is sent to the API after the debounce" |
 | A single letter does not change the list | list.test: "a single-character search is not sent as a name filter" |
-| Several words (for example `ada lo`) must all match | patients.test (API): "requests lean fields, one name= per word, and signs the next link" |
+| Several words must all match: pick a patient in the list and type the start of their given name and of their family name, separated by a space (not a comma, which means "either word"). That patient is listed. Change one part to `zzzzqq`: nothing matches | patients.test (API): "requests lean fields, one name= per word, and signs the next link" |
 | A name nobody has (for example `zzzzqq`) shows "No patients match “zzzzqq”" with a **Create patient** button | list.test: "shows a clear message and a Create patient button when nothing matches" |
 | Browser Back returns to the previous search, with the box and list matching | search.test: "a URL change made elsewhere updates the box when it isn't focused" |
 | Reloading with `?q=` in the address bar shows the same text in the box and a filtered list | search.test: same (the filtered list: list.test: "a 2+ character search…") |
