@@ -42,3 +42,11 @@ test("keeps what the app reads, tags it, and points references at what is loaded
   expect(added.length).toBe(DEMO_PATIENTS[0]!.add.length);
   expect(added.every((r) => (r.subject ?? r.patient).reference === "Patient/pas-demo-p")).toBe(true);
 });
+
+test("applies demographic changes to the Patient only", () => {
+  const spec = DEMO_PATIENTS.find((p) => p.key === "transfer")!;
+  const withBirth = { entry: bundle.entry.map((e) => (e.resource.resourceType === "Patient" ? entry({ ...e.resource, birthDate: "1983-10-21" }) : e)) };
+  const resources = buildDemo(spec, withBirth, "2026-11-30");
+  expect(resources.find((r) => r.resourceType === "Patient")!.birthDate).toBe("1983");
+  expect(resources.filter((r) => "birthDate" in r).length).toBe(1);
+});

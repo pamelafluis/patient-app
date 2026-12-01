@@ -52,7 +52,12 @@ export interface DemoPatient {
   doses?: Record<string, string>;
   /** Synthea conditions left out of the demo copy. */
   omit?: RegExp;
+  /** Changes to the Patient resource, for demographics Synthea always writes in full. */
+  patient?: Json;
 }
+
+/** Findings that would distract in a demo. */
+const SENSITIVE = /intimate partner abuse|criminal record|violence in the environment/i;
 
 export const DEMO_PATIENTS: DemoPatient[] = [
   // Last Synthea visit 2026-08-25. Fills the brief: four changes, four open items, three questions.
@@ -113,6 +118,19 @@ export const DEMO_PATIENTS: DemoPatient[] = [
       heartRate("2026-11-27T09:00:00Z", 108),
     ],
   },
+  // The walkthrough video's patients (apps/web/demo/capabilities.e2e.ts).
+  // Aged 86, last visit 2026-11-28: ten active prescriptions and a long encounter history.
+  { key: "long", file: "Noel_Belen_Rowe_", omit: SENSITIVE, add: [] },
+  // Died 2023-10-19.
+  { key: "deceased", file: "Theo_Larkin_", omit: SENSITIVE, add: [] },
+  // A record transferred from another practice: birth year only, and a recent temperature in °F.
+  {
+    key: "transfer",
+    file: "Latanya_Hand_",
+    omit: SENSITIVE,
+    patient: { birthDate: "1983" },
+    add: [(s) => observation(s, "8310-5", "2026-11-24T10:30:00Z", { valueQuantity: quantity(101.3, "[degF]", "°F") })],
+  },
 ];
 
 const wanted = (r: Json) => KEPT.includes(r.resourceType) && (r.resourceType !== "Observation" || r.code?.coding?.some((c: Json) => VITALS.includes(c.code)));
@@ -141,6 +159,7 @@ export function buildDemo(spec: DemoPatient, bundle: Json, runId = new Date().to
     const copy = Object.fromEntries(Object.entries(resource as Json).filter(([k]) => !DROPPED.includes(k)));
     const dose = spec.doses?.[resource.medicationCodeableConcept?.text];
     if (dose && resource.status === "active") copy.dosageInstruction = [{ ...copy.dosageInstruction?.[0], text: dose }];
+    if (resource.resourceType === "Patient") Object.assign(copy, spec.patient);
     return { ...relink(copy), id: ids.get(fullUrl)!.id, meta };
   });
   const added = spec.add.map((event, i) => ({ id: `pas-demo-${spec.key}-${i + 1}`, ...event(subject), meta }));
