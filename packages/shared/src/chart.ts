@@ -74,6 +74,8 @@ export interface ChartSummary {
   patient: PatientDetail;
   /** The date readings are measured against (the demo date when one is set). */
   asOf: string;
+  /** False when no brief model is configured; the app then hides the Brief tab. */
+  briefEnabled: boolean;
   vitals: Section<Record<VitalKind, VitalReading | null>>;
   conditions: Section<{ items: ConditionItem[]; more: boolean }>;
   medications: Section<{ items: MedicationItem[]; more: boolean }>;
@@ -120,9 +122,14 @@ export function agoLabel(date: string | undefined, asOf: string): { label: strin
 
 export type BpStatus = "review-now" | "above-goal" | "at-goal";
 
-/** One reading against the plan's thresholds. Not a certified measure; see docs/plan.md §3. */
-export function bpStatus(systolic: number, diastolic: number): BpStatus {
+/**
+ * One reading against the plan's thresholds. Not a certified measure; see docs/plan.md §3.
+ * `age` is the age on the day of the reading. The goals are adult ones, so under 18 there is
+ * no verdict, except that a severe reading is still raised. An unknown age counts as adult.
+ */
+export function bpStatus(systolic: number, diastolic: number, age: number | null): BpStatus | null {
   if (systolic >= 180 || diastolic >= 120) return "review-now";
+  if (age !== null && age < 18) return null;
   if (systolic >= 140 || diastolic >= 90) return "above-goal";
   return "at-goal";
 }

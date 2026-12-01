@@ -26,6 +26,8 @@ Bun scripts in `scripts/seed/`, run from the repository root. Nothing generated 
 | `bun run test:synthetic` | API assertions. `BASELINE_ONLY=1` before the load; `WRITES=1` adds the edit check; `SITE_URL` and `ACCESS_TOKEN` test the deployed API | Only with `WRITES=1` |
 | `bun run test:synthetic:e2e` | The same cases on screen, local only (ports 8788 and 5198) | No |
 | `bun run seed:cleanup` | Dry run; add `--apply` to delete everything tagged | Only with `--apply` |
+| `bun run compare:brief` | Runs the brief rules on nine of the patients, report in `out/brief-compare/` (needs `expected.json`); `--live` also calls Bedrock models, which costs money and needs approval | No |
+| `bunx playwright test -c playwright.demo.config.ts`, from `apps/web` | Records the captioned walkthrough video of these patients to `apps/web/demo/out/`; blocks every API request that isn't a GET | No |
 
 1. **Audit (read-only).** Query the existing data against the case matrix and record which cases the baseline already covers (for example, patients whose latest BP sits at each boundary, or with `MedicationStatement`s). Output: a coverage report listing covered and missing cases, with the ids of patients that already serve as examples.
 2. **Augment.** For each missing case, build the resources. Every case gets its own new patient (family name `Zzcase`, so they sort last): nearly all need a controlled state, such as an exact latest reading, and baseline charts stay as they were. Every injected resource has a fixed id.
@@ -61,7 +63,7 @@ Reloaded 2026-11-29 with the pre-visit brief cases: 305 tagged resources (44 pat
 | Full history | Allergies, encounters, procedures, immunizations, resolved conditions | Native |
 | Edit safety | Patient with identifiers, extensions and several names; server that returns no `meta.versionId` | Injected; the no-version case stays in the mock server if the target server always sets versions |
 | Paging and search | Several pages of patients; shared family names; apostrophes, hyphens and diacritics; a search with no match | Native plus injected names |
-| Pre-visit brief (phase 8, not built yet; records only until then) | Sparse record with little recent data; same drug prescribed and reported with different doses; history long enough to be truncated; record text that reads like an instruction; no encounter, so "changed since" falls back to 12 months. A failed section stays in mock-server tests | Injected |
+| Pre-visit brief (phase 8) | Sparse record with little recent data; same drug prescribed and reported with different doses; history long enough to be truncated; record text that reads like an instruction; no encounter, so "changed since" falls back to 12 months. A failed section stays in mock-server tests | Injected |
 | BP worklist (deferred, phase 11) | Latest BP at 139/89, 140/90, 179/119, 180/120; confirmed no BP in 12 months; many readings to force truncation; hypertension patient outside ages 18-85 | Injected |
 
 ## Limits and open decisions
@@ -76,3 +78,5 @@ Reloaded 2026-11-29 with the pre-visit brief cases: 305 tagged resources (44 pat
 ## Testing against it (phase 7)
 
 For each case in `expected.json`, assert the API output with a `bun test` integration suite and the key UI states with Playwright, locally and then deployed. A mismatch is a bug in the mappers, not a reason to edit the data.
+
+**The brief cases (phase 8):** the suites above assert only their charts. What the brief says about them is checked by `bun run compare:brief` ([brief-checks.ts](../scripts/seed/brief-checks.ts)) and by hand ([manual-test-plan.md](manual-test-plan.md), section 3b). Deceased patients and a newborn come from baseline examples (section 3c).

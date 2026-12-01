@@ -206,7 +206,10 @@ function PatientTable({
                     </Text>
                   )}
                 </Table.Td>
-                <Table.Td>{p.age ?? "–"}</Table.Td>
+                <Table.Td>
+                  {p.age ?? "–"}
+                  {p.deceased ? " · Deceased" : ""}
+                </Table.Td>
                 <Table.Td>
                   <ActionIcon variant="subtle" aria-label={`Edit ${p.displayName}`} onClick={() => onEdit(p.id)}>
                     <Pencil size={16} aria-hidden />

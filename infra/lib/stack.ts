@@ -84,6 +84,8 @@ export class PatientAppStack extends Stack {
         SSM_FHIR_BASE_URL: PARAMS.baseUrl,
         SSM_FHIR_TOKEN: PARAMS.token,
         SSM_CURSOR_KEY: PARAMS.cursorKey,
+        // The pre-visit brief, written by rules: no model, so no extra permission or cost.
+        BRIEF_MODEL_ID: "rules",
       },
       bundling: { minify: true, sourceMap: false, target: "node24" },
     });
@@ -200,13 +202,14 @@ export class PatientAppStack extends Stack {
       refreshTokenValidity: Duration.hours(12),
     });
     const authorizer = new HttpUserPoolAuthorizer("Jwt", userPool, { userPoolClients: [client] }); // checks issuer and client
-    api.addRoutes({
-      path: "/api/{proxy+}",
-      methods: [apigw.HttpMethod.ANY],
-      integration: new HttpLambdaIntegration("Lambda", fn),
-      authorizer,
-      authorizationScopes: ["openid"],
-    });
+    const integration = new HttpLambdaIntegration("Lambda", fn);
+    const guarded = { integration, authorizer, authorizationScopes: ["openid"] };
+    api.addRoutes({ path: "/api/{proxy+}", methods: [apigw.HttpMethod.ANY], ...guarded });
+    // Its own route so it can be throttled harder: one brief reads many records from the FHIR server.
+    const briefPath = "/api/patients/{id}/brief";
+    const briefRoutes = api.addRoutes({ path: briefPath, methods: [apigw.HttpMethod.POST], ...guarded });
+    stage.addPropertyOverride("RouteSettings", { [`POST ${briefPath}`]: { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 2 } });
+    briefRoutes.forEach((route) => stage.node.addDependency(route));
 
     // ---- Web assets + runtime config the browser reads at startup ----
     new deploy.BucketDeployment(this, "DeploySite", {

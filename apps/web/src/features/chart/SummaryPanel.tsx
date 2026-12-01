@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Alert, Badge, Box, Group, Paper, SimpleGrid, Skeleton, Stack, Text, Title, UnstyledButton } from "@mantine/core";
 import { AlertCircle, Clock, OctagonAlert, TriangleAlert } from "lucide-react";
-import { agoLabel, bpStatus, VITAL_KINDS, VITAL_LABELS, type ChartSummary, type Section, type VitalKind, type VitalReading } from "@patient-app/shared";
+import { ageOn, agoLabel, bpStatus, VITAL_KINDS, VITAL_LABELS, type ChartSummary, type Section, type VitalKind, type VitalReading } from "@patient-app/shared";
 import { formatDate } from "../../lib/format.ts";
 
 export function SectionError({ title, message, onRetry }: { title: string; message: string; onRetry?: () => void }) {
@@ -19,10 +19,10 @@ export function SectionError({ title, message, onRetry }: { title: string; messa
   );
 }
 
-function BpFlag({ reading }: { reading: VitalReading }) {
+function BpFlag({ reading, birthDate }: { reading: VitalReading; birthDate: string }) {
   if (reading.systolic === undefined || reading.diastolic === undefined) return null;
-  const status = bpStatus(reading.systolic, reading.diastolic);
-  if (status === "at-goal") return null;
+  const status = bpStatus(reading.systolic, reading.diastolic, ageOn(birthDate, reading.date?.slice(0, 10) ?? ""));
+  if (status === null || status === "at-goal") return null;
   // Color is never the only signal: each status has its own icon and words.
   // The icon carries the color; the words stay in the normal text color so they meet AA contrast in both themes.
   return (
@@ -39,7 +39,7 @@ function BpFlag({ reading }: { reading: VitalReading }) {
   );
 }
 
-function VitalCard({ kind, reading, asOf, onOpen }: { kind: VitalKind; reading: VitalReading | null; asOf: string; onOpen: () => void }) {
+function VitalCard({ kind, reading, asOf, birthDate, onOpen }: { kind: VitalKind; reading: VitalReading | null; asOf: string; birthDate: string; onOpen: () => void }) {
   const ago = reading ? agoLabel(reading.date, asOf) : null;
   return (
     <UnstyledButton onClick={onOpen} aria-label={`${VITAL_LABELS[kind]} trend`} style={{ display: "block" }}>
@@ -57,7 +57,7 @@ function VitalCard({ kind, reading, asOf, onOpen }: { kind: VitalKind; reading: 
                 {reading.unit}
               </Text>
             </Group>
-            {kind === "bp" && <BpFlag reading={reading} />}
+            {kind === "bp" && <BpFlag reading={reading} birthDate={birthDate} />}
             <Text size="xs" c="dimmed">
               {formatDate(reading.date)}
             </Text>
@@ -136,7 +136,7 @@ export function SummaryPanel({ summary, onOpenVital }: { summary: ChartSummary; 
       ) : (
         <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} spacing="sm" aria-label="Latest vital signs" component="section">
           {VITAL_KINDS.map((k) => (
-            <VitalCard key={k} kind={k} reading={vitals.data[k]} asOf={summary.asOf} onOpen={() => onOpenVital(k)} />
+            <VitalCard key={k} kind={k} reading={vitals.data[k]} asOf={summary.asOf} birthDate={summary.patient.birthDate} onOpen={() => onOpenVital(k)} />
           ))}
         </SimpleGrid>
       )}

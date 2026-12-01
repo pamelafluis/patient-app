@@ -9,17 +9,17 @@ The server must speak FHIR R4. When a request or its parameters change, update t
 | Resource | Interaction | Used for |
 |---|---|---|
 | `Patient` | search | Patient list and name search |
-| `Patient` | read | Chart header, edit form, before and after a save |
+| `Patient` | read | Chart header, edit form, before and after a save, brief |
 | `Patient` | create | New patient |
 | `Patient` | update | Edit patient |
-| `Observation` | search | Latest vitals and vital trends |
-| `Condition` | search | Active conditions and history |
-| `MedicationRequest` | search, `_include` of `Medication` | Prescribed medications |
-| `MedicationStatement` | search | Reported medications |
-| `AllergyIntolerance` | search | History |
-| `Encounter` | search | History |
+| `Observation` | search | Latest vitals, vital trends and brief |
+| `Condition` | search | Active conditions, history and brief |
+| `MedicationRequest` | search, `_include` of `Medication` | Prescribed medications and brief |
+| `MedicationStatement` | search | Reported medications and brief |
+| `AllergyIntolerance` | search | History and brief |
+| `Encounter` | search | History and brief |
 | `Procedure` | search | History |
-| `Immunization` | search | History |
+| `Immunization` | search | History and brief |
 
 The app sends no `DELETE`, `PATCH`, batch, transaction or `$operation` requests, and does not read `/metadata`.
 
@@ -50,7 +50,7 @@ Implemented in [`fhir/client.ts`](../apps/api/src/fhir/client.ts).
 | `401` | Configuration is reloaded and the request is retried once (any method) |
 | `429`, `503` | `GET` only: up to 2 retries, after 300 ms and 600 ms. `Retry-After` is not read |
 | `3xx` | Treated as an error. Redirects are never followed, so the token is not sent elsewhere |
-| Cancellation | Reads in the list, patient read and chart routes pass on the incoming request's abort signal. Create, update and the reads inside an update do not |
+| Cancellation | Reads in the list, patient read, chart and brief routes pass on the incoming request's abort signal. Create, update and the reads inside an update do not. On AWS, cancelling in the browser may not reach the Lambda |
 
 ### Errors
 
@@ -74,8 +74,8 @@ Implemented in [`routes/patients.ts`](../apps/api/src/routes/patients.ts).
 App route: `GET /api/patients?name=&cursor=`
 
 ```
-GET Patient?_elements=name,gender,birthDate&_sort=family&_count=10&_offset=0
-GET Patient?_elements=name,gender,birthDate&_sort=family&_count=10&_offset=0&name=ada&name=lovelace
+GET Patient?_elements=name,gender,birthDate,deceased&_sort=family&_count=10&_offset=0
+GET Patient?_elements=name,gender,birthDate,deceased&_sort=family&_count=10&_offset=0&name=ada&name=lovelace
 ```
 
 - The search text is split on spaces, and each word (at most 5) becomes its own `name` parameter, so all words must match.
@@ -94,6 +94,7 @@ Sent when:
 - a chart summary loads (`GET /api/patients/{id}/summary`)
 - the edit drawer opens (`GET /api/patients/{id}`)
 - a save starts, and again if the server rejects the save as a conflict
+- a brief is prepared
 
 The response's `ETag` header is kept as the patient's version.
 
@@ -209,6 +210,22 @@ App route: `GET /api/patients/{id}/history/{section}?cursor=`. Nothing is sent u
 - Medications sends both searches in parallel. Unlike the summary, if either fails the whole section fails.
 - Conditions, medications and allergies request no sort order.
 
+## Brief requests
+
+App route: `POST /api/patients/{id}/brief`, implemented in [`routes/brief.ts`](../apps/api/src/routes/brief.ts) and [`brief/facts.ts`](../apps/api/src/brief/facts.ts). Sent only when the user asks for a brief. All are reads; nothing is written, and no model is called.
+
+| Request | Notes |
+|---|---|
+| `GET Patient/{id}` | For age, gender, deceased status and the blood pressure age rule |
+| `GET Encounter?patient={id}&_sort=-date&date=lt{asOf}&_count=20` | Sets the "changed since" date. The vital searches wait for it |
+| The [latest vitals](#latest-vitals) search, with its per-vital fallback | As for the chart |
+| `GET Observation?patient={id}&code={one vital}&date=le{since}&_sort=-date&_count=5&_offset=0` | The earlier reading: only if the latest is after `since`, none that old is in the first page, and there are more pages |
+| The [active conditions](#active-conditions) and [active medications](#active-medications) searches | As for the chart |
+| `GET AllergyIntolerance?patient={id}&_count=20` | First page only, with no sort order ([bug 3](bugs.md)) |
+| `GET Immunization?patient={id}&_sort=-date&_count=20` | First page only |
+
+A section that fails, or has a `next` link, is named in the brief as not included (encounters only when no last visit was found). If every section fails, the brief fails.
+
 ## Paging
 
 Implemented in [`fhir/paging.ts`](../apps/api/src/fhir/paging.ts).
@@ -230,6 +247,7 @@ The patient list and the Observation searches add `_offset=0`. In those searches
 | `_sort` (`family`, `-date`) | Patient list, Observation, Encounter, Procedure, Immunization |
 | `_elements` | Patient list |
 | `_offset` | Patient list, Observation |
+| `date=lt…`, `date=le…` | Brief (`Encounter`, `Observation`) |
 | `_include=MedicationRequest:medication` | Medications |
 | Comma-separated (OR) values | `code`, `clinical-status`, `status` |
 | Repeated `name` (AND) | Patient search |

@@ -53,6 +53,20 @@ describe("PatientAppStack", () => {
     t.hasResourceProperties("AWS::ApiGatewayV2::Stage", { DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 } });
   });
 
+  test("the brief is on, rule-based, with its own throttle and the same login", () => {
+    t.hasResourceProperties("AWS::Lambda::Function", { Environment: { Variables: Match.objectLike({ BRIEF_MODEL_ID: "rules" }) } });
+    const route = "POST /api/patients/{id}/brief";
+    t.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: route, AuthorizationType: "JWT" });
+    t.hasResourceProperties("AWS::ApiGatewayV2::Stage", { RouteSettings: { [route]: { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 2 } } });
+    // The stage can only name a route that already exists.
+    const [routeId] = Object.entries(t.findResources("AWS::ApiGatewayV2::Route")).find(([, r]) => r.Properties.RouteKey === route)!;
+    expect(Object.values(t.findResources("AWS::ApiGatewayV2::Stage"))[0]!.DependsOn).toContain(routeId);
+  });
+
+  test("Lambda may not call any model", () => {
+    expect(JSON.stringify(t.findResources("AWS::IAM::Policy"))).not.toMatch(/bedrock/i);
+  });
+
   test("Lambda runs nodejs24.x on arm64 with 30-day logs", () => {
     t.hasResourceProperties("AWS::Lambda::Function", { Runtime: "nodejs24.x", Architectures: ["arm64"], Handler: "index.handler" });
     const groups = Object.values(t.findResources("AWS::Logs::LogGroup"));

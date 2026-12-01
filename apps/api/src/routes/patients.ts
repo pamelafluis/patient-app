@@ -6,7 +6,7 @@ import { nextLinkOf, OFFSET_PAGING, signCursor, verifyCursor } from "../fhir/pag
 import { applyEdit, buildNew, toDetail, toListItem } from "../mappers/patient.ts";
 
 const PAGE_SIZE = 10;
-const FIELDS = "name,gender,birthDate";
+const FIELDS = "name,gender,birthDate,deceased";
 
 type Bundle = { entry?: { resource?: Record<string, any> }[]; link?: { relation?: string; url?: string }[] };
 

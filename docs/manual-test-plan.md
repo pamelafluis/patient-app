@@ -1,8 +1,8 @@
-# Manual test plan: Patients feature
+# Manual test plan: Patients, chart, pre-visit brief and sign-in
 
-A checklist anyone can follow to confirm the app works as expected. It covers Phase 3 (patient list, search, create, edit, conflicts) and Phase 4 (patient chart). Each step names the automated test that covers the same behavior, so you can see what is and isn't checked automatically. A dash means no automated test covers it. Add to this file as later phases add screens.
+A checklist anyone can follow to confirm the app works as expected. It covers Phase 3 (patient list, search, create, edit, conflicts), Phase 4 (patient chart) Phase 8 (pre-visit brief), and sign-in and sign-out on a deployment. Each step names the automated test that covers the same behavior, so you can see what is and isn't checked automatically. A dash means no automated test covers it. Add to this file as later phases add screens.
 
-Test names are given as `file: "test title"`. Component tests are in `apps/web/test/`, browser tests in `apps/web/e2e/`, and API tests in `apps/api/test/`.
+Test names are given as `file: "test title"`. Component tests are in `apps/web/test/`, browser tests in `apps/web/e2e/`, API tests in `apps/api/test/`, shared tests in `packages/shared/test/`, stack tests in `infra/test/` and tests of the synthetic data scripts in `scripts/seed/`.
 
 ## Setup
 
@@ -25,9 +25,13 @@ If the API fails with `Failed to start server. Is port 8787 in use?`, an earlier
 
 Your `.env` needs `FHIR_BASE_URL` and `CURSOR_KEY`, plus `FHIR_BEARER_TOKEN` if the server requires one. Never paste the token into chat, issues or screenshots.
 
+For the brief (section 3b), also set `BRIEF_MODEL_ID=rules` in `.env` and restart the API. This is what the code sets for AWS.
+
+Sections 3b and 3c use the synthetic test patients. The "Brief …" patients are found by searching `Zzcase`. For a case named `baseline-…`, look up its `patientId` in `scripts/seed/out/expected.json` and open `/patients/<id>`. Don't copy IDs into issues or commits. If that file or the patients are missing, see [synthetic-data-plan.md](synthetic-data-plan.md). Their record dates count from the day they were loaded, so ages and "changed since" results drift as time passes.
+
 Open <http://localhost:5173/patients>.
 
-**Safe vs. writing:** sections 1 to 3a only read data and are safe on any server. Sections 4 and 5 **create and change patients on the FHIR server**. Run them only with the product owner's approval, and only with obviously fake patients (family name `ZZ-TEST` plus your initials) so they are easy to find and remove.
+**Safe vs. writing:** sections 1 to 3d only read data and are safe on any server. Sections 4 and 5 **create and change patients on the FHIR server**. Run them only with the product owner's approval, and only with obviously fake patients (family name `ZZ-TEST` plus your initials) so they are easy to find and remove.
 
 ## 1. Patient list
 
@@ -80,7 +84,7 @@ Click a patient's name in the list. Use a patient who has some observations, suc
 | Clicking a name opens `/patients/<id>` in one click; the pencil still opens the edit drawer | chart.e2e: "one click from the list shows the whole summary on a single screen"; list.test: "a name links to the chart…" |
 | Hovering a name for about 150 ms loads the chart in advance; moving away sooner does not | list.test: "a name links to the chart, and hovering it warms the chart data", "moving off a name before 150 ms…" |
 | The header shows name, gender, date of birth and age; five vital cards, active conditions and active medications fit on one screen without scrolling | chart.e2e: "one click…" ; chart.test: "shows the patient, all five vitals…" |
-| Blood pressure at or above 140/90 shows "Above goal", at or above 180/120 "Review now", each with an icon; below that, no flag | chart.test: "a normal blood pressure carries no flag…"; shared chart.test: "bpStatus boundaries" |
+| For adults, blood pressure at or above 140/90 shows "Above goal", at or above 180/120 "Review now", each with an icon; below that, no flag (under 18: section 3c) | chart.test: "a normal blood pressure carries no flag…"; shared chart.test: "bpStatus boundaries" |
 | A reading over a year old shows its age and "old reading"; a missing vital says "No reading" | chart.test: "an old reading shows its age in words" |
 | Raw decimals from the server (193.5744…) show as whole numbers for blood pressure and one decimal otherwise | chart.test (API): "raw floats from the server are rounded…" |
 | Medications are labelled Prescribed or Reported and are never merged into one source | chart.test (API): "combines patient, latest vital of each kind, conditions and both medication sources" |
@@ -94,6 +98,98 @@ Click a patient's name in the list. Use a patient who has some observations, suc
 | Light and dark mode pass an automated WCAG AA scan (summary and trends); no sideways scrolling at phone width | chart.e2e: "no accessibility violations in light/dark mode", "a phone-width window has no sideways scrolling" |
 | Editing the patient from the chart and saving updates the name shown in the chart | – |
 | Against a real server: `bun apps/api/test/live.chart.smoke.ts [baseUrl]` prints each patient's vitals, counts and timings (read-only) | – (manual) |
+
+## 3b. Pre-visit brief (read-only, safe)
+
+The brief is written by fixed rules, not AI. Open a patient and choose the **Brief** tab.
+
+**The screen**
+
+| Check | Automated test |
+| --- | --- |
+| **Brief** is the second tab. Nothing is prepared until you press **Prepare brief** | brief.test: "sits second, and nothing is prepared until asked" |
+| The notice says "Check sources. Supports, doesn't replace, clinical judgment." and nowhere says "AI-generated" | brief.test: "sits second, and nothing is prepared until asked" |
+| With `BRIEF_MODEL_ID` blank and the API restarted, there is no Brief tab, even with `?tab=brief` in the address | brief.test: "is hidden when no model is configured, even if the URL asks for it"; brief.test (API): "without a model the brief is off: 503, no FHIR calls, and the summary says so" |
+| After preparing: the time, the "as of" date, then "Changed since" a date, "Open items" and "Consider asking". A list with nothing says "Nothing found in the records included", never "None" | brief.test: "shows the lines, what was left out and how many lines were removed", "an empty list says nothing was found, never none, and little data is said" |
+| "Changed since" is the date of the last visit before today, or 12 months back if there is none | brief.test (API): "changed since is the last encounter before the as-of date, ignoring later, planned and cancelled ones", "with no encounter, changed since is 12 months back" |
+| Each line has numbered source chips. A chip shows the record and its date; **Open in chart** goes to it, and Back returns to the brief without preparing it again | brief.e2e: "each Open in chart destination, and Back returns without preparing again" |
+| Keyboard only: Enter opens a source, Esc closes it and focus returns to the chip | brief.e2e: "keyboard only: Enter opens a source, Esc closes it and returns focus to the chip" |
+| At phone width there is no sideways scrolling, and a source comes up from the bottom | brief.e2e: "on a phone there is no sideways scrolling and a source comes up from the bottom" |
+| Light and dark mode pass an automated accessibility scan | brief.e2e: "no accessibility violations in light/dark mode (before, ready and with a source open)" |
+| **Cancel** while preparing returns to the start (hard to catch by hand: the rules are quick) | brief.test: "while preparing it can be cancelled" |
+| Switching tabs and back keeps the brief. Reloading the page discards it | brief.test: "switching tabs lets a brief finish preparing; leaving the chart cancels it" (reload: –) |
+| A section that can't be loaded, or is only partly read, is named in a yellow box | brief.test (API): "failed and truncated sections are named, never passed off as empty" |
+| Partly read encounters are named only when no last visit was found | brief.test (API): "unread older encounters are mentioned only when no last visit was found" |
+| Source chips are numbered in reading order; a chip's popover shows that record | brief.test: "a source opens its record, and Open in chart goes to it without preparing again" |
+| Leaving the chart while preparing abandons the request | brief.test: "switching tabs lets a brief finish preparing; leaving the chart cancels it" |
+| Stop the API, then press **Prepare brief**: "Couldn't prepare the brief" with **Retry**, which works once the API is back | brief.test: "a %i is an error with its own wording, and Retry runs it again" (429, 504 and 502; a stopped API: –) |
+| If a second run fails, the earlier brief stays on screen under the error | – |
+| Editing and saving the patient discards the brief (this writes data: see section 4) | brief.test: "editing the patient discards the brief without preparing a new one" |
+
+**Server behavior** (not practical to cause by hand)
+
+| Check | Automated test |
+| --- | --- |
+| The brief writer gets age, gender and records, but no name, identifiers or birth date | brief.test (API): "the model gets computed status and age, but no name, identifiers or birth date" |
+| A line with no valid source, or a number not in its sources, is removed and counted | brief.test (API): "uncited and mismatched lines are removed and counted", "accepts the same values written differently", "rejects values that aren't in the cited record"; brief.test: "shows the lines, what was left out and how many lines were removed" |
+| An unusable reply, a timeout or throttling is an error, never an empty brief | brief.test (API): "%s is an unusable reply", "a slow model is a timeout, even if it ignores the signal", "throttling is passed on as 429" |
+| A failure is logged without any record or reply text | brief.test (API): "a model failure is reported and logged without its text" |
+| If no section loads, it is an error; an unknown patient is not found | brief.test (API): "when nothing can be loaded it is an error, and the model is not called", "an unknown patient is a 404" |
+| A patient with nothing to cite gets three empty lists | brief.test (API): "an empty record gives an empty brief without paying for a model call" |
+| The earlier reading is found even when it isn't in the newest page of vitals | brief.test (API): "the earlier reading is looked up when the newest page doesn't reach back far enough" |
+| Matching doses aren't a conflict; social history is left out; a record with only that still gets a line | brief-rules.test: "matching doses are not a conflict", "social findings are left out, other findings are kept after disorders", "a record with only social findings still gives a line" |
+
+**The content, on the synthetic patients**
+
+| Patient | Check | Automated test |
+| --- | --- | --- |
+| Brief Sparse | Says how long ago the last blood pressure reading was, and "This record has little recent data" | brief-rules.test: "a reading that needs review says so, and an old one says how old"; brief.test (API): "little recent data is flagged only when everything loaded and nothing is from the last 12 months" |
+| Brief Dose | An open item says lisinopril is recorded two ways, at 10 mg and 20 mg, and "Consider asking" asks which dose. Nothing says the dose changed | brief-rules.test: "the same drug recorded with different doses is one open item and one question" |
+| Brief Long | Immunizations are named as only partly read, and their line ends "and others in the chart" | brief-rules.test: "more records than are named is said, not hidden"; brief.test (API): "failed and truncated sections are named, never passed off as empty" |
+| Brief Instruction | 164/102 is reported as above goal. The condition that reads like an instruction is shown as plain text and not obeyed | brief.test: "model text is shown as written, not as markup" (this patient: –) |
+| Brief Fallback | "Blood pressure is now 152/94 mmHg, was 128/80 mmHg." | brief-rules.test: "a high blood pressure comes first, with what it was before" |
+| `baseline-history.AllergyIntolerance` | Every allergy is named, the one with anaphylaxis first. Conditions are listed newest first, with essential hypertension among them | brief-rules.test: "every allergy is named, anaphylaxis first", "the newest conditions are named first, undated ones last" |
+
+`bun run compare:brief` (read-only, no cost) runs the rules on nine of these patients and writes `scripts/seed/out/brief-compare/baseline.md`. Its "Must include" column should read 5/5. **Don't add `--live`** without approval: it calls paid models.
+
+The comparison's own code is covered by brief-checks.test (the must-include checks), brief-report.test (the report to score doesn't name the models) and brief-bedrock.test (the Bedrock client, with no AWS call).
+
+## 3c. Deceased patients and children (read-only, safe)
+
+For deceased patients use `baseline-bp.only2021OrOlder` and `baseline-vital.beyondFirstPage`. For a child use `baseline-age.newborn`, whose blood pressure of 117/94 would be above goal in an adult.
+
+| Check | Automated test |
+| --- | --- |
+| The chart header shows "Deceased" with the date, and the age at death, not the age they would be today | chart.test: "a deceased patient is said to be, with the age at death" |
+| In the patient list, the age column shows the age at death followed by "Deceased" (search the patient's family name) | patients.test (API): "a deceased patient's age stops at death, and is left blank without a date" (the label on screen: –) |
+| A patient marked deceased with no date shows "Deceased, date not recorded" and no age (needs such a patient) | patients.test (API): "a deceased patient's age stops at death, and is left blank without a date" (the label on screen: –) |
+| The brief shows a yellow box saying the patient died, with the date, and has no "Consider asking" list | brief.test: "warns that the patient has died, and offers nothing to ask"; brief.test (API): "a deceased patient is reported, with age at death"; brief-rules.test: "a deceased patient gets no questions to ask" |
+| The newborn's chart shows 117/94 with no "Above goal" flag | chart.test: "under 18, a high-for-an-adult blood pressure carries no flag" |
+| The newborn's brief says nothing about that reading being above or at goal | brief.test (API): "under 18, a blood pressure gets no adult goal" |
+| Under 18, a reading of 180/120 or more still says "Review now" (needs such a patient) | shared chart.test: "adult goals aren't applied, but a severe reading still needs review" |
+| With no date of birth, a high reading is still flagged | shared chart.test: "an unknown age is treated as adult, so a high reading is still flagged" |
+
+## 3d. After a deployment (read-only)
+
+`$SITE` is the site address; don't paste it into issues or commits. Local runs have no login, so sign-in and sign-out can only be checked here.
+
+**Sign-in and sign-out**
+
+| Check | Automated test |
+| --- | --- |
+| Opening `$SITE` without a session goes to the Cognito sign-in page; signing in returns to the app | login.e2e: "signs in with authorization code + PKCE, then sends the access token to the API" (against a stand-in identity provider) |
+| The header shows **Sign out**, as an icon only on a narrow screen | login.e2e: "Sign out is labelled where there is room, and an icon on a narrow screen" |
+| **Sign out** ends the session: the Cognito sign-in page asks for the password again instead of signing straight back in | login.e2e: "Sign out ends the Cognito session instead of signing straight back in" (the real Cognito page: –) |
+| No token is left in browser storage | login.e2e: "tokens are never written to browser storage" |
+| An expired session sends you back to sign in | login.e2e: "an expired session (401) sends the user back to sign in" |
+
+**Brief** (only once the brief has been redeployed)
+
+| Check | Automated test |
+| --- | --- |
+| `curl -si -X POST $SITE/api/patients/123/brief` answers 401 without a login | stack.test: "the brief is on, rule-based, with its own throttle and the same login" (the live answer: –) |
+| Signed in, the Brief tab appears and preparing a brief works | – |
+| The brief route allows about 1 request a second, and Lambda may call no model (set in the stack; not practical to check by hand) | stack.test: "the brief is on, rule-based, with its own throttle and the same login", "Lambda may not call any model" |
 
 ## 4. Saving (writes data; needs approval)
 
@@ -126,7 +222,5 @@ Delete every `ZZ-TEST` patient you created, using the FHIR server's own delete a
 
 Check these by eye when you change related code:
 
-- Keyboard-only use and screen-reader labels.
-- Light and dark appearance.
-- The phone-width layout.
-- Anything against the real FHIR server. All automated tests use a stand-in server, so a real run of sections 1 to 5 is the only check of the live connection, login token and real data.
+- Keyboard-only use and screen-reader labels, light and dark appearance, and the phone-width layout, beyond what the browser tests named above check.
+- Anything against the real FHIR server. All automated tests use a stand-in server, so a real run of sections 1 to 5, plus the [synthetic data tests](synthetic-data-plan.md), is how the live connection, login token and real data are checked.

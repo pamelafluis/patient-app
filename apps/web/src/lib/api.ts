@@ -1,4 +1,4 @@
-import type { ChartSummary, HistoryPage, HistorySection, PatientDetail, PatientPage, VitalHistory, VitalKind } from "@patient-app/shared";
+import type { Brief, ChartSummary, HistoryPage, HistorySection, PatientDetail, PatientPage, VitalHistory, VitalKind } from "@patient-app/shared";
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly body: any) {
@@ -43,6 +43,7 @@ export const api = {
     call<VitalHistory>(`/api/patients/${encodeURIComponent(id)}/vitals/${kind}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { signal }),
   getHistory: (id: string, section: HistorySection, cursor?: string, signal?: AbortSignal) =>
     call<HistoryPage>(`/api/patients/${encodeURIComponent(id)}/history/${section}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { signal }),
+  prepareBrief: (id: string, signal?: AbortSignal) => call<Brief>(`/api/patients/${encodeURIComponent(id)}/brief`, { method: "POST", signal }),
   createPatient: (input: unknown) => call<PatientDetail>("/api/patients", { method: "POST", body: JSON.stringify(input) }),
   updatePatient: (id: string, input: unknown) =>
     call<PatientDetail & { conflictProtection: boolean }>(`/api/patients/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }),

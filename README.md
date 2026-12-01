@@ -13,7 +13,11 @@ bun run apps/api/src/local.ts   # API on :8787, no login
 cd apps/web && bun run dev      # web on :5173, proxies /api
 ```
 
+To try the pre-visit brief locally, set `BRIEF_MODEL_ID=rules` in `.env`, restart the API and open the Brief tab on a chart. The brief is written by rules, not AI, and the same rules run on AWS. `fake` selects the simpler stub the tests use.
+
 Local runs have no login: the web app only asks for one when it finds `/config.json`, which exists only on AWS.
+
+`bun run compare:brief` runs the rules on synthetic patients and writes a report. Adding `--live` also calls Bedrock models, which costs money and needs approval (see plan section 3).
 
 ## Tests
 
@@ -47,6 +51,7 @@ bun test infra
 
 - Use `bun run test`, not `bun test`: the script runs the web tests separately, from inside `apps/web`.
 - The browser tests use the installed Microsoft Edge and a mocked `/api`, so they never call the real FHIR server. Playwright starts its own dev server on port 5199, which must be free.
+- `apps/web/demo/` is not a test: `bunx playwright test -c playwright.demo.config.ts`, run from `apps/web`, records a captioned walkthrough of the synthetic patients.
 
 ### Synthetic data tests
 
@@ -212,6 +217,7 @@ Then sign in in a browser, open a patient chart, refresh on that URL, and change
 apps/web      React SPA (Vite, Mantine, Lucide)
 apps/api      Hono API: lambda.ts on AWS, local.ts on Bun
 packages/shared  Zod schemas, view types, constants
+scripts/seed  synthetic data and the brief model comparison
 infra         CDK stack and its assertions
-docs          plan.md, synthetic-data-plan.md, well-architected-review.md
+docs          plan, brief UI spec, test plans, FHIR requests, known bugs, architecture, assessment
 ```

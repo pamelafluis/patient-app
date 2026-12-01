@@ -39,7 +39,7 @@ Scores are as assessed, before the "Do first" changes.
 | 1 | Medium | User pool destroyed on stack deletion or replacement | Do first | Fixed in code |
 | 2 | Medium | No alarms on Lambda errors or throttles, or API 5xx | Do first | Fixed in code. No CloudFront 5xx alarm yet |
 | 3 | Medium | No access logs; 7-day log retention | Do first | API access logs and 30-day retention fixed in code. CloudFront and S3 access logs still off |
-| 4 | Medium | One stage-wide throttle (20 req/s, burst 40) shared by all users | Plan | Open |
+| 4 | Medium | One stage-wide throttle (20 req/s, burst 40) shared by all users | Plan | Open. The brief route, added later, has its own limit (1 req/s, burst 2), also shared by all users |
 | 5 | Medium | MFA is optional; no Cognito threat protection | Plan | Open |
 | 6 | Medium | Any signed-in user can read and write all patients | Plan | Open. See plan phase 9 for a `practitioners` group |
 | 7 | Low | No WAF; the `execute-api` endpoint can be reached without CloudFront (JWT still enforced) | Plan | Open |

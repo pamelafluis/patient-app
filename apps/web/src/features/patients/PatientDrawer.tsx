@@ -66,6 +66,8 @@ export function PatientDrawer({ state, onClose }: { state: DrawerState; onClose:
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ["patients"] });
       void queryClient.invalidateQueries({ queryKey: ["chart", "summary"] }); // an open or cached chart shows the old name
+      // A brief was worded from the old details, so it is discarded rather than regenerated.
+      if (editId) void queryClient.resetQueries({ queryKey: ["chart", "brief", editId] });
       const unprotected = "conflictProtection" in saved && !saved.conflictProtection;
       notifications.show({
         color: unprotected ? "yellow" : "teal",

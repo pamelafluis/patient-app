@@ -43,6 +43,13 @@ describe("mappers", () => {
     const i = toListItem({ id: "1" }, "2026-11-24");
     expect(i).toMatchObject({ displayName: "Unnamed patient", gender: "unknown", birthDate: "", age: null });
   });
+  test("a deceased patient's age stops at death, and is left blank without a date", () => {
+    const born = { id: "1", birthDate: "1950-01-05" };
+    expect(toListItem({ ...born, deceasedDateTime: "2016-08-01T10:00:00Z" }, "2026-11-24")).toMatchObject({ age: 66, deceased: { date: "2016-08-01" } });
+    expect(toListItem({ ...born, deceasedBoolean: true }, "2026-11-24")).toMatchObject({ age: null, deceased: {} });
+    expect(toListItem({ ...born, deceasedBoolean: false }, "2026-11-24").deceased).toBeUndefined();
+  });
+
   test("age handles partial dates and birthdays not yet reached", () => {
     expect(toListItem({ id: "1", birthDate: "1925-12-23" }, "2026-11-24").age).toBe(100);
     expect(toListItem({ id: "1", birthDate: "1925" }, "2026-11-24").age).toBe(101);
@@ -67,7 +74,7 @@ describe("GET /api/patients", () => {
     const res = await app.request("/api/patients?name=ada%20dan");
     const body = (await res.json()) as any;
     const url = new URL(calls[0]!.url);
-    expect(url.searchParams.get("_elements")).toBe("name,gender,birthDate");
+    expect(url.searchParams.get("_elements")).toBe("name,gender,birthDate,deceased");
     expect(url.searchParams.getAll("name")).toEqual(["ada", "dan"]);
     // Without offset paging HAPI drops matches (patients with several names) and sends no next link.
     expect(url.searchParams.get("_offset")).toBe("0");
