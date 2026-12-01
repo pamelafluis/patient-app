@@ -5,6 +5,7 @@ import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as budgets from "aws-cdk-lib/aws-budgets";
+import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
@@ -26,6 +27,11 @@ export interface PatientAppProps extends StackProps {
   budgetEmail: string;
   /** Where the built web app is. Defaults to apps/web/dist in this repo. */
   webDist?: string;
+  /**
+   * Your own address for the site, e.g. app.example.com, and an ACM certificate covering it (a wildcard
+   * works) in us-east-1, the only region CloudFront accepts. The cloudfront.net address keeps working.
+   */
+  customDomain?: { name: string; certificateArn: string };
 }
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -164,6 +170,10 @@ export class PatientAppStack extends Stack {
     const apiHost = `${api.apiId}.execute-api.${Aws.REGION}.${Aws.URL_SUFFIX}`;
     const siteOrigin = origins.S3BucketOrigin.withOriginAccessControl(bucket);
     const distribution = new cloudfront.Distribution(this, "Cdn", {
+      ...(props.customDomain && {
+        domainNames: [props.customDomain.name],
+        certificate: acm.Certificate.fromCertificateArn(this, "SiteCertificate", props.customDomain.certificateArn),
+      }),
       defaultRootObject: "index.html",
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       defaultBehavior: {
@@ -190,7 +200,10 @@ export class PatientAppStack extends Stack {
         },
       },
     });
-    const siteUrl = `https://${distribution.distributionDomainName}`;
+    const cdnUrl = `https://${distribution.distributionDomainName}`;
+    const siteUrl = props.customDomain ? `https://${props.customDomain.name}` : cdnUrl;
+    // Cognito returns users only to these addresses after sign-in and sign-out.
+    const appUrls = [...new Set([`${cdnUrl}/`, `${siteUrl}/`])];
 
     // ---- App client (needs the site URL for its callbacks) and the API's JWT authorizer ----
     const client = userPool.addClient("WebClient", {
@@ -198,8 +211,8 @@ export class PatientAppStack extends Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`${siteUrl}/`],
-        logoutUrls: [`${siteUrl}/`],
+        callbackUrls: appUrls,
+        logoutUrls: appUrls,
       },
       supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],
       preventUserExistenceErrors: true,
