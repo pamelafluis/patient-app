@@ -118,7 +118,15 @@ describe("PatientAppStack", () => {
     expect(props.Settings.components.primaryButton.lightMode.defaults.backgroundColor).toBe("0b7a68ff"); // the demo page's teal
     expect(props.Settings.categories.global.colorSchemeMode).toBe("DYNAMIC");
     expect(props.Assets.map((a: any) => `${a.Category}/${a.ColorMode}`)).toEqual(["FORM_LOGO/LIGHT", "FORM_LOGO/DARK"]);
-    for (const a of props.Assets) expect(a.Bytes.length).toBeLessThan(1_000_000);
+    for (const a of props.Assets) {
+      expect(a.Bytes.length).toBeLessThan(1_000_000);
+      // Cognito rejects logos outside 1:1 to 4:1 (width:height) when the stack deploys.
+      const svg = Buffer.from(a.Bytes, "base64").toString();
+      const width = Number(svg.match(/width="(\d+)"/)![1]);
+      const height = Number(svg.match(/height="(\d+)"/)![1]);
+      expect(width / height).toBeGreaterThanOrEqual(1);
+      expect(width / height).toBeLessThanOrEqual(4);
+    }
   });
 
   test("the user pool is kept when the stack is deleted or the pool replaced", () => {
@@ -150,6 +158,35 @@ describe("PatientAppStack", () => {
   test("no NAT gateway, VPC or always-on server", () => {
     for (const type of ["AWS::EC2::NatGateway", "AWS::EC2::VPC", "AWS::EC2::Instance", "AWS::ECS::Service"]) t.resourceCountIs(type, 0);
   });
+
+  test("without a custom domain, the site uses only the cloudfront.net address", () => {
+    const dist = Object.values(t.findResources("AWS::CloudFront::Distribution"))[0]!.Properties.DistributionConfig;
+    expect(dist.Aliases).toBeUndefined();
+    const client = Object.values(t.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
+    expect(client.CallbackURLs).toHaveLength(1);
+  });
+
+  test("a custom domain gets the certificate, and sign-in returns to either address", () => {
+    const webDist = mkdtempSync(join(tmpdir(), "web-dist-"));
+    writeFileSync(join(webDist, "index.html"), "<html></html>");
+    const certificateArn = "arn:aws:acm:us-east-1:123456789012:certificate/abc";
+    const custom = Template.fromStack(
+      new PatientAppStack(new App(), "Custom", {
+        env: { account: "123456789012", region: "us-east-1" },
+        budgetEmail: "ops@example.com",
+        webDist,
+        customDomain: { name: "app.example.com", certificateArn },
+      }),
+    );
+    const dist = Object.values(custom.findResources("AWS::CloudFront::Distribution"))[0]!.Properties.DistributionConfig;
+    expect(dist.Aliases).toEqual(["app.example.com"]);
+    expect(dist.ViewerCertificate).toMatchObject({ AcmCertificateArn: certificateArn, SslSupportMethod: "sni-only" }); // SNI: no dedicated-IP charge
+    const client = Object.values(custom.findResources("AWS::Cognito::UserPoolClient"))[0]!.Properties;
+    expect(client.CallbackURLs).toHaveLength(2);
+    expect(client.CallbackURLs).toContain("https://app.example.com/");
+    expect(client.LogoutURLs).toEqual(client.CallbackURLs);
+    expect(custom.findOutputs("SiteUrl").SiteUrl!.Value).toBe("https://app.example.com");
+  }, 60_000);
 
   test("synthesis fails clearly when the web app hasn't been built", () => {
     expect(() => new PatientAppStack(new App(), "X", { env: { account: "123456789012", region: "us-east-1" }, budgetEmail: "a@b.c", webDist: join(tmpdir(), "nope-nope") })).toThrow(/bun run build/);

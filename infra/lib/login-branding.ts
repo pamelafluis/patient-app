@@ -14,12 +14,12 @@ type Mode = (typeof PALETTE)["light" | "dark"];
 const c = (hex: string) => `${hex}ff`;
 const both = (f: (p: Mode) => object) => ({ lightMode: f(PALETTE.light), darkMode: f(PALETTE.dark) });
 
-/** The logo on the form: the demo page's heart and wordmark. */
+/** The logo on the form: the demo page's heart and wordmark. Cognito accepts logos from 1:1 to 4:1 wide; this is 4:1. */
 export function logoSvg(mode: "light" | "dark") {
   const p = PALETTE[mode];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40" viewBox="0 0 200 40">
-<g transform="translate(4 7) scale(1.1)" fill="none" stroke="#${p.brand}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></g>
-<text x="40" y="27" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="20" font-weight="700" fill="#${p.text}">Patient app</text>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="50" viewBox="0 0 200 50">
+<g transform="translate(4 12) scale(1.1)" fill="none" stroke="#${p.brand}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></g>
+<text x="40" y="32" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="20" font-weight="700" fill="#${p.text}">Patient app</text>
 </svg>`;
 }
 
