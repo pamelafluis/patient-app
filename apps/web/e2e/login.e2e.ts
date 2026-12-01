@@ -65,6 +65,40 @@ test.describe("login", () => {
     await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   });
 
+  test("Sign out ends the Cognito session instead of signing straight back in", async ({ page }) => {
+    const seen = await fakeIdp(page);
+    await fakeApi(page, 12);
+    let logout: URL | undefined;
+    await page.route(`${IDP}/logout*`, async (r) => {
+      logout = new URL(r.request().url());
+      // A slow answer leaves time for a competing redirect to cancel the logout.
+      await new Promise((done) => setTimeout(done, 500));
+      await r.fulfill({ contentType: "text/html", body: "<h1>Signed out</h1>" });
+    });
+    await page.goto("/patients");
+    await expect(page.locator("tbody tr[data-index]").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+
+    await expect(page.getByRole("heading", { name: "Signed out" })).toBeVisible();
+    expect(logout!.searchParams.get("client_id")).toBe("web-client");
+    expect(logout!.searchParams.get("logout_uri")).toBe("http://localhost:5199/");
+    expect(seen.authorizeCount).toBe(1); // only the initial sign-in
+  });
+
+  test("Sign out is labelled where there is room, and an icon on a narrow screen", async ({ page }) => {
+    await fakeIdp(page);
+    await fakeApi(page, 12);
+    await page.goto("/patients");
+    const button = page.getByRole("button", { name: "Sign out" });
+
+    await expect(button).toHaveText("Sign out");
+
+    await page.setViewportSize({ width: 375, height: 700 });
+    await expect(button).toHaveText("");
+    await expect(button).toBeInViewport({ ratio: 1 });
+  });
+
   test("tokens are never written to browser storage", async ({ page }) => {
     await fakeIdp(page);
     await fakeApi(page, 12);
