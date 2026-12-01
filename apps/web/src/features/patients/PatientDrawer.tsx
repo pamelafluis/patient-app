@@ -163,6 +163,13 @@ export function PatientDrawer({ state, onClose }: { state: DrawerState; onClose:
                 {...form.getInputProps("birthDate")}
                 value={form.values.birthDate || null}
                 onChange={(v) => form.setFieldValue("birthDate", v ?? "")}
+                // The picker ignores typed dates outside maxDate and, on blur, shows its last accepted value,
+                // which can be a different date. Keep exactly what was typed so the schema reports it instead.
+                fixOnBlur={false}
+                onBlur={(e) => {
+                  const typed = e.currentTarget.value.trim();
+                  if (typed !== form.values.birthDate) form.setFieldValue("birthDate", typed);
+                }}
               />
             )}
             <Group justify="flex-end" mt="sm">

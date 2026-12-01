@@ -9,3 +9,5 @@ test-results/
 playwright-report/
 scripts/seed/out/
 apps/web/demo/out/
+# Built by apps/web/demo/mux.ts; too large for Git
+apps/web/public/demo/*.mp4

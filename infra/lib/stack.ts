@@ -5,6 +5,7 @@ import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpUserPoolAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as budgets from "aws-cdk-lib/aws-budgets";
+import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
 import { SnsAction } from "aws-cdk-lib/aws-cloudwatch-actions";
@@ -18,6 +19,7 @@ import * as s3 from "aws-cdk-lib/aws-s3";
 import * as deploy from "aws-cdk-lib/aws-s3-deployment";
 import * as sns from "aws-cdk-lib/aws-sns";
 import { EmailSubscription } from "aws-cdk-lib/aws-sns-subscriptions";
+import { loginBrandingAssets, loginBrandingSettings } from "./login-branding.ts";
 import type { Construct } from "constructs";
 
 export interface PatientAppProps extends StackProps {
@@ -25,6 +27,11 @@ export interface PatientAppProps extends StackProps {
   budgetEmail: string;
   /** Where the built web app is. Defaults to apps/web/dist in this repo. */
   webDist?: string;
+  /**
+   * Your own address for the site, e.g. app.example.com, and an ACM certificate covering it (a wildcard
+   * works) in us-east-1, the only region CloudFront accepts. The cloudfront.net address keeps working.
+   */
+  customDomain?: { name: string; certificateArn: string };
 }
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -65,8 +72,13 @@ export class PatientAppStack extends Stack {
       mfaSecondFactor: { otp: true, sms: false },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       removalPolicy: RemovalPolicy.RETAIN, // users and their MFA enrolments outlive the stack
+      // Managed login branding needs Essentials or Plus. Essentials is free up to 10,000 monthly active users.
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
     });
-    const domain = userPool.addDomain("Domain", { cognitoDomain: { domainPrefix: `patient-app-${Aws.ACCOUNT_ID}` } });
+    const domain = userPool.addDomain("Domain", {
+      cognitoDomain: { domainPrefix: `patient-app-${Aws.ACCOUNT_ID}` },
+      managedLoginVersion: cognito.ManagedLoginVersion.NEWER_MANAGED_LOGIN, // branded below, to match the demo page
+    });
     const hostedUi = `https://${domain.domainName}.auth.${Aws.REGION}.amazoncognito.com`;
 
     // ---- API: Lambda behind an HTTP API with a JWT authorizer ----
@@ -121,11 +133,12 @@ export class PatientAppStack extends Stack {
     // ---- CDN: static site at /*, API at /api/* (same origin, so no CORS) ----
     const spaRewrite = new cloudfront.Function(this, "SpaRewrite", {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
-      comment: "Serve index.html for app routes (paths without a file extension)",
+      comment: "Serve the public demo page at /demo, and index.html for app routes (paths without a file extension)",
       code: cloudfront.FunctionCode.fromInline(
         `function handler(event) {
   var req = event.request;
-  if (req.uri.indexOf('.') === -1) req.uri = '/index.html';
+  if (req.uri === '/demo' || req.uri === '/demo/') req.uri = '/demo/index.html';
+  else if (req.uri.indexOf('.') === -1) req.uri = '/index.html';
   return req;
 }`,
       ),
@@ -157,6 +170,10 @@ export class PatientAppStack extends Stack {
     const apiHost = `${api.apiId}.execute-api.${Aws.REGION}.${Aws.URL_SUFFIX}`;
     const siteOrigin = origins.S3BucketOrigin.withOriginAccessControl(bucket);
     const distribution = new cloudfront.Distribution(this, "Cdn", {
+      ...(props.customDomain && {
+        domainNames: [props.customDomain.name],
+        certificate: acm.Certificate.fromCertificateArn(this, "SiteCertificate", props.customDomain.certificateArn),
+      }),
       defaultRootObject: "index.html",
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       defaultBehavior: {
@@ -183,7 +200,10 @@ export class PatientAppStack extends Stack {
         },
       },
     });
-    const siteUrl = `https://${distribution.distributionDomainName}`;
+    const cdnUrl = `https://${distribution.distributionDomainName}`;
+    const siteUrl = props.customDomain ? `https://${props.customDomain.name}` : cdnUrl;
+    // Cognito returns users only to these addresses after sign-in and sign-out.
+    const appUrls = [...new Set([`${cdnUrl}/`, `${siteUrl}/`])];
 
     // ---- App client (needs the site URL for its callbacks) and the API's JWT authorizer ----
     const client = userPool.addClient("WebClient", {
@@ -191,8 +211,8 @@ export class PatientAppStack extends Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`${siteUrl}/`],
-        logoutUrls: [`${siteUrl}/`],
+        callbackUrls: appUrls,
+        logoutUrls: appUrls,
       },
       supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.COGNITO],
       preventUserExistenceErrors: true,
@@ -201,6 +221,14 @@ export class PatientAppStack extends Stack {
       idTokenValidity: Duration.hours(1),
       refreshTokenValidity: Duration.hours(12),
     });
+    // The sign-in page's look (login-branding.ts). Without a style, managed login shows an error for this client.
+    const branding = new cognito.CfnManagedLoginBranding(this, "LoginBranding", {
+      userPoolId: userPool.userPoolId,
+      clientId: client.userPoolClientId,
+      settings: loginBrandingSettings,
+      assets: loginBrandingAssets,
+    });
+    branding.node.addDependency(domain);
     const authorizer = new HttpUserPoolAuthorizer("Jwt", userPool, { userPoolClients: [client] }); // checks issuer and client
     const integration = new HttpLambdaIntegration("Lambda", fn);
     const guarded = { integration, authorizer, authorizationScopes: ["openid"] };
