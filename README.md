@@ -109,6 +109,16 @@ aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username person@
 
 The default Cognito email sender is limited to about 50 messages a day, which is plenty here.
 
+**Demo login (no mailbox).** Sign-in names must be email addresses, so the demo account uses `demo@example.com`, a reserved domain that can never receive mail. No invitation is sent and the password is permanent, so there is no first-login change. Anyone with the password can create and edit (synthetic) patients; change it or delete the user to revoke access.
+
+```sh
+aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username demo@example.com \
+  --user-attributes Name=email,Value=demo@example.com Name=email_verified,Value=true --message-action SUPPRESS
+aws cognito-idp admin-set-user-password --user-pool-id <UserPoolId> --username demo@example.com --password '<password>' --permanent
+```
+
+**Demo page.** `<SiteUrl>/demo` is a public page with the narrated walkthrough, highlights and a Log in button (source: [apps/web/public/demo/](apps/web/public/demo/)). The video is not in Git: build it with the scripts in `apps/web/demo/` (`voice.ts`, the Playwright recorder, then `mux.ts`, which copies it into `public/demo/`) before `bun run deploy`.
+
 **Remove a user**
 
 ```sh

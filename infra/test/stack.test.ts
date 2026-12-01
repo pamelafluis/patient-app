@@ -97,6 +97,17 @@ describe("PatientAppStack", () => {
     expect(sec.StrictTransportSecurity).toBeDefined();
   });
 
+  test("the rewrite serves the demo page at /demo, the app on other routes, and files as they are", () => {
+    const code = Object.values(t.findResources("AWS::CloudFront::Function"))[0]!.Properties.FunctionCode as string;
+    const handler = new Function(`${code}; return handler;`)() as (e: { request: { uri: string } }) => { uri: string };
+    const to = (uri: string) => handler({ request: { uri } }).uri;
+    expect(to("/demo")).toBe("/demo/index.html");
+    expect(to("/demo/")).toBe("/demo/index.html");
+    expect(to("/demo/poster.webp")).toBe("/demo/poster.webp");
+    expect(to("/patients/123")).toBe("/index.html");
+    expect(to("/assets/app.js")).toBe("/assets/app.js");
+  });
+
   test("the user pool is kept when the stack is deleted or the pool replaced", () => {
     t.hasResource("AWS::Cognito::UserPool", { DeletionPolicy: "Retain", UpdateReplacePolicy: "Retain" });
   });

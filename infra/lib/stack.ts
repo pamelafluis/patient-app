@@ -121,11 +121,12 @@ export class PatientAppStack extends Stack {
     // ---- CDN: static site at /*, API at /api/* (same origin, so no CORS) ----
     const spaRewrite = new cloudfront.Function(this, "SpaRewrite", {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
-      comment: "Serve index.html for app routes (paths without a file extension)",
+      comment: "Serve the public demo page at /demo, and index.html for app routes (paths without a file extension)",
       code: cloudfront.FunctionCode.fromInline(
         `function handler(event) {
   var req = event.request;
-  if (req.uri.indexOf('.') === -1) req.uri = '/index.html';
+  if (req.uri === '/demo' || req.uri === '/demo/') req.uri = '/demo/index.html';
+  else if (req.uri.indexOf('.') === -1) req.uri = '/index.html';
   return req;
 }`,
       ),
