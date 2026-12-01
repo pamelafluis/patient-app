@@ -90,6 +90,8 @@ aws ssm put-parameter --name /patient-app/cursor-key    --type SecureString --va
 
 **2. Deploy.** The first time in an account, bootstrap CDK (creates a staging bucket and roles; one-off per account and region).
 
+Build the walkthrough video first if you want it on the demo page (see **Demo page** below); without it, `/demo` shows the page with an empty video player. To serve the site at your own address too, also set `SITE_DOMAIN` and `SITE_CERT_ARN` (see [Use your own domain](#use-your-own-domain)).
+
 ```sh
 export BUDGET_EMAIL=you@example.com   # PowerShell: $env:BUDGET_EMAIL = "you@example.com"
 (cd infra && bunx cdk bootstrap)  # first time only
@@ -97,6 +99,8 @@ bun run deploy                    # builds the web app, then cdk deploy
 ```
 
 The outputs give `SiteUrl`, `UserPoolId` and `WebClientId`.
+
+**If a deploy fails,** CloudFormation undoes it. A stack status of `UPDATE_ROLLBACK_COMPLETE` means everything is back as it was and you can fix the cause and deploy again. Only `UPDATE_ROLLBACK_FAILED` needs attention first. The warning "current credentials could not be used to assume ... lookup-role" is harmless: CDK carries on with your credentials.
 
 **Confirm the alarm emails.** AWS sends `BUDGET_EMAIL` a subscription confirmation; click its link, or no alarm emails arrive. The alarms cover Lambda errors, Lambda throttles and API 5xx responses. API access logs and Lambda logs are kept for 30 days.
 
@@ -135,16 +139,20 @@ Use this for any change to the web app, the API, the shared package or the CDK s
 
 Run from the repository root.
 
-**1. Set the region and alert email** in every new shell. Use the region the stack is already in (`us-east-1` here), even if your AWS profile defaults to another; otherwise CDK creates a second stack. Use the same email as before, or the alert subscriptions move to the new address and it must be confirmed.
+**1. Set the region and alert email** in every new shell. Use the region the stack is already in (`us-east-1` here), even if your AWS profile defaults to another; otherwise CDK creates a second stack. Use the same email as before, or the alert subscriptions move to the new address and it must be confirmed. If the site uses your own domain, set `SITE_DOMAIN` and `SITE_CERT_ARN` as well, every time: a deploy without them removes the address.
 
 ```sh
 export AWS_REGION=us-east-1
 export BUDGET_EMAIL=you@example.com
+export SITE_DOMAIN=app.example.com                                        # only with your own domain
+export SITE_CERT_ARN=arn:aws:acm:us-east-1:<account>:certificate/<id>     # only with your own domain
 ```
 
 ```powershell
 $env:AWS_REGION = "us-east-1"
 $env:BUDGET_EMAIL = "you@example.com"
+$env:SITE_DOMAIN = "app.example.com"                                      # only with your own domain
+$env:SITE_CERT_ARN = "arn:aws:acm:us-east-1:<account>:certificate/<id>"   # only with your own domain
 ```
 
 **2. Check the change.**
@@ -154,6 +162,10 @@ bun install          # picks up dependency changes
 bun run typecheck
 bun run test
 ```
+
+The stack tests also catch settings AWS would only reject mid-deploy, such as a sign-in logo wider than 4:1.
+
+If the walkthrough changed, rebuild the video before deploying (from `apps/web`: `bun demo/voice.ts`, `bunx playwright test -c playwright.demo.config.ts capabilities`, `bun demo/mux.ts`); `mux.ts` copies it into `public/demo/`, and the deploy uploads it. An unchanged video is uploaded again as it is.
 
 **3. Preview what will change in AWS.** The build comes first because CDK reads `apps/web/dist`.
 
@@ -165,7 +177,11 @@ bunx --cwd infra cdk diff
 Stop and investigate if:
 
 - every resource shows as new: the region or account is wrong;
-- the user pool shows as replaced or removed: the app would switch to a pool without your users.
+- the user pool shows as replaced or removed: the app would switch to a pool without your users;
+- the `Cdn` distribution loses its alternate domain name: `SITE_DOMAIN` and `SITE_CERT_ARN` aren't set in this shell;
+- the `LoginBranding` is removed: the sign-in page would show an error instead of the form.
+
+Modified (not replaced) is expected for the user pool, its domain, the web client and the distribution when their settings change.
 
 **4. Deploy.**
 
@@ -175,7 +191,14 @@ bun run deploy
 
 This rebuilds the web app, updates the stack, uploads the site and clears the CloudFront cache. Approve the prompt if CDK asks about permission changes, after reading them.
 
-**5. Verify.** Reload the site, sign in and open the patient list and a chart. If a request fails, read the Lambda log. Its group name starts with `PatientApp-ApiLogs`:
+**5. Verify.**
+
+- `<SiteUrl>/demo` loads, with the video playing.
+- **Log in** opens the branded sign-in page (teal button, heart logo), not an error page.
+- After signing in, you land on the patient list; open a chart, and on the Brief tab, **Prepare brief**.
+- With your own domain, all of this works at `https://app.example.com` too, and Sign out returns there.
+
+If a request fails, read the Lambda log. Its group name starts with `PatientApp-ApiLogs`:
 
 ```sh
 aws logs describe-log-groups --region us-east-1 --log-group-name-prefix PatientApp-ApiLogs --query "logGroups[].logGroupName" --output text
@@ -185,6 +208,25 @@ aws logs tail <log-group-name> --region us-east-1 --since 15m
 A `config error:` line names the SSM setting that is wrong.
 
 **Roll back** by checking out the last good commit and repeating steps 1, 3 and 4.
+
+**Usage by user.** The API access log (group name starting `PatientApp-ApiAccessLogs`, kept 30 days) records each request's Cognito user ID in its `user` field. In CloudWatch Logs Insights, `stats count(*) by user` counts requests per user; match an ID to an email under the user pool's Users in the Cognito console. Everyone on the shared demo login counts as one user.
+
+## Use your own domain
+
+The site can also answer at your own address (e.g. `app.example.com`); the `cloudfront.net` address keeps working. There's no extra AWS charge: the certificate is free and CloudFront uses SNI.
+
+1. **Certificate.** In ACM, region **us-east-1** (the only region CloudFront accepts), use an issued certificate that covers the address. A wildcard `*.example.com` works for `app.example.com`, but not for `example.com` itself. If you request a new one, use DNS validation and leave "Allow export" off.
+2. **Deploy** with both variables set (or neither). In `cdk diff`, the `Cdn` distribution and the web client should be *modified*, nothing replaced.
+
+   ```powershell
+   $env:SITE_DOMAIN = "app.example.com"
+   $env:SITE_CERT_ARN = "arn:aws:acm:us-east-1:<account>:certificate/<id>"
+   bun run deploy
+   ```
+
+   Set them for every later deploy too; leaving them out removes the address.
+3. **DNS.** At your DNS provider, add a CNAME from `app` to the distribution's `d….cloudfront.net` host. In Namecheap, the Host field is `app`, because Namecheap adds the domain itself.
+4. **Check.** `https://app.example.com/demo` loads with a valid padlock, Log in returns you to `app.example.com`, and so does Sign out.
 
 ## Change the FHIR server or token
 
