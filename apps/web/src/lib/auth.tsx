@@ -48,6 +48,10 @@ function Centered({ children }: { children: ReactNode }) {
   );
 }
 
+// Set once the user asks to sign out. Removing the user would otherwise make the gate start a new
+// sign-in, which cancels the trip to Cognito's logout page and signs them straight back in.
+let signingOut = false;
+
 function Gate({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const here = () => window.location.pathname + window.location.search;
@@ -59,14 +63,14 @@ function Gate({ children }: { children: ReactNode }) {
     onUnauthorized: () => {
       // If we just signed in and the API still says 401, it's a configuration problem, not an
       // expired session: show the error instead of bouncing between the app and the login page.
-      if (!allowReauth(window.sessionStorage)) return;
+      if (signingOut || !allowReauth(window.sessionStorage)) return;
       void auth.signinRedirect({ state: here() });
     },
   });
 
   // Start login as soon as we know there is no session (and aren't mid-callback).
   useEffect(() => {
-    if (!auth.isLoading && !auth.isAuthenticated && !auth.error && !auth.activeNavigator) {
+    if (!signingOut && !auth.isLoading && !auth.isAuthenticated && !auth.error && !auth.activeNavigator) {
       void auth.signinRedirect({ state: here() });
     }
   }, [auth.isLoading, auth.isAuthenticated, auth.error, auth.activeNavigator]);
@@ -84,7 +88,7 @@ function Gate({ children }: { children: ReactNode }) {
     return (
       <Centered>
         <Loader size="sm" />
-        <Text c="dimmed" size="sm">Signing in…</Text>
+        <Text c="dimmed" size="sm">{signingOut ? "Signing out…" : "Signing in…"}</Text>
       </Centered>
     );
   }
@@ -133,6 +137,7 @@ function SignOutBridge({ cfg }: { cfg: RuntimeConfig }) {
   const auth = useAuth();
   useEffect(() => {
     signOut = () => {
+      signingOut = true;
       void auth.removeUser().then(() => window.location.assign(signOutUrl(cfg, window.location.origin)));
     };
     return () => {
