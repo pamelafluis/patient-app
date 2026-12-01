@@ -22,6 +22,7 @@ Bun scripts in `scripts/seed/`, run from the repository root. Nothing generated 
 |---|---|---|
 | `bun run seed:audit` | Coverage report, `out/audit.json` | No |
 | `bun run seed:load` | Dry run; add `--apply` to load the cases in `cases.ts` | Only with `--apply` |
+| `bun run seed:demo` | Dry run of the two [demo patients](#demo-patients); add `--apply` to load them | Only with `--apply` |
 | `bun run seed:manifest` | `out/expected.json`: injected cases and baseline examples (run the audit first) | No |
 | `bun run test:synthetic` | API assertions. `BASELINE_ONLY=1` before the load; `WRITES=1` adds the edit check; `SITE_URL` and `ACCESS_TOKEN` test the deployed API | Only with `WRITES=1` |
 | `bun run test:synthetic:e2e` | The same cases on screen, local only (ports 8788 and 5198) | No |
@@ -49,6 +50,27 @@ Missing from the baseline, so injected: missing name; given name only; gender `o
 Loaded 2026-11-25: 267 tagged resources (39 patients, 203 observations, 18 conditions, 4 medication requests, 2 medication statements, 1 medication), taking the server to 157 patients.
 
 Reloaded 2026-11-29 with the pre-visit brief cases: 305 tagged resources (44 patients, 207 observations, 20 conditions, 5 medication requests, 3 medication statements, 1 medication, 25 immunizations), taking the server to 162 patients.
+
+## Demo patients
+
+Two patients for showing the pre-visit brief, with ordinary names rather than `Zzcase`. Their history comes from Synthea; [demo.ts](../scripts/seed/demo.ts) keeps what the app reads, tags it, and adds recent events dated after the last Synthea visit. Loaded 2026-11-30: 895 tagged resources (559 and 336), taking the server to 164 patients, and both briefs were checked read-only against the server.
+
+Generate with the local Synthea build (commit `5441eef7d`), then copy the two bundles starting `Keshia_Cherly_Dicki_` and `Adolph_Hansen_` from its `fhir` output to `scripts/seed/out/synthea-demo/`:
+
+```sh
+java -jar build/libs/synthea-with-dependencies.jar -s 1130 -cs 1130 -p 60 -a 50-70 -r 20261130 -e 20261130 --exporter.baseDirectory=<new folder>/ --generate.append_numbers_to_person_names=false --exporter.hospital.fhir.export=false --exporter.practitioner.fhir.export=false Texas Dallas
+```
+
+| Patient | Added to the Synthea history | What the brief shows |
+|---|---|---|
+| Keshia Dicki | A reported dose of lisinopril that differs from the prescribed one (with dose text added to the prescription, as Synthea writes none), sinusitis, a penicillin allergy, reported ibuprofen, a 152/94 reading | Blood pressure change, new condition, new medication record, new allergy; above goal, two doses, every allergy with anaphylaxis first, active conditions without most social history; all three questions |
+| Adolph Hansen | A 186/122 reading, a heart rate of 108, an influenza immunization | Two vital changes, immunization given, "needs review now", adherence question |
+
+One synthetic condition about partner abuse is left out of Keshia Dicki's copy, to keep it off screen in a demo.
+
+Rules these two don't show, and where to see them: an old reading and little recent data (Brief Sparse), a partly read section (Brief Long), no encounter (Brief Fallback), a deceased patient and a child (the baseline examples in [manual-test-plan.md](manual-test-plan.md), section 3c). The single "On record" line and removed lines are covered by unit tests only.
+
+The dates are fixed, not relative to the load date, so "changed since" and the lines stay the same; only the ages of records grow.
 
 ## Case matrix
 

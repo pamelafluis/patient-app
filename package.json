@@ -16,6 +16,7 @@
     "test:e2e": "cd apps/web && bunx playwright test",
     "seed:audit": "bun scripts/seed/audit.ts",
     "seed:load": "bun scripts/seed/load.ts",
+    "seed:demo": "bun scripts/seed/demo.ts",
     "seed:manifest": "bun scripts/seed/manifest.ts",
     "seed:cleanup": "bun scripts/seed/cleanup.ts",
     "compare:brief": "bun scripts/seed/compare-brief.ts",
