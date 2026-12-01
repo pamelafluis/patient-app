@@ -51,6 +51,7 @@ bun test infra
 
 - Use `bun run test`, not `bun test`: the script runs the web tests separately, from inside `apps/web`.
 - The browser tests use the installed Microsoft Edge and a mocked `/api`, so they never call the real FHIR server. Playwright starts its own dev server on port 5199, which must be free.
+- `apps/web/demo/` is not a test: `bunx playwright test -c playwright.demo.config.ts`, run from `apps/web`, records a captioned walkthrough of the synthetic patients.
 
 ### Synthetic data tests
 
@@ -216,6 +217,7 @@ Then sign in in a browser, open a patient chart, refresh on that URL, and change
 apps/web      React SPA (Vite, Mantine, Lucide)
 apps/api      Hono API: lambda.ts on AWS, local.ts on Bun
 packages/shared  Zod schemas, view types, constants
+scripts/seed  synthetic data and the brief model comparison
 infra         CDK stack and its assertions
-docs          plan.md, synthetic-data-plan.md, well-architected-review.md
+docs          plan, brief UI spec, test plans, FHIR requests, known bugs, architecture, assessment
 ```

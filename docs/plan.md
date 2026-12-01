@@ -38,19 +38,22 @@ Patient app is a practitioner-facing web app over a public FHIR server. Practiti
 ### Patients
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ ♥ Patients                  [🔍 Search patients by name   / ]  PF▾│
+│ ♥ Patients          [🔍 Search patients by name   / ]  Sign out  │
 ├──────────────────────────────────────────────────────────────────┤
 │ Patients                                        [+ New patient]  │
 │ Name ▲               Gender     Date of birth     Age            │
 │ Adams, Daniel X.     Male       1925-12-23        100        ✎   │
 │ Unnamed patient      Unknown    Not recorded      –          ✎   │
 │ ...                                                              │
-│ 20 loaded                                    [Load more]         │
+│            more load as you scroll (10 per page)                 │
 └──────────────────────────────────────────────────────────────────┘
 ```
-- Click a row to open the chart; ✎ opens the edit drawer without leaving the list.
-- Hovering a row for 150 ms prefetches the chart.
-- States: skeleton rows, no match (offers "Create patient"), server error with Retry, expired cursor (restarts at page 1 with a notice).
+- Click a name to open the chart; ✎ opens the edit drawer without leaving the list.
+- Hovering or focusing a name for 150 ms prefetches the chart.
+- There are no page buttons: the next page loads as the end nears, and only the rows near the screen are drawn.
+- A deceased patient's age column shows the age at death and "Deceased".
+- States: skeleton rows, no match (offers "Create patient"), server error with Retry, expired cursor (offers "Restart list").
+- "Sign out" (an icon on a narrow screen) shows only with login on. It ends the Cognito session, so the next visit asks for a password.
 
 ### Patient chart
 ```
@@ -70,7 +73,9 @@ Patient app is a practitioner-facing web app over a public FHIR server. Practiti
 - Click a vital for its trend. "Full history" loads on demand: resolved conditions, past medications, allergies, encounters, procedures, immunizations.
 - Each section loads and fails independently. "None recorded" and "Couldn't load" never look alike.
 - Values pair color with icon or text. Old readings always show their age.
-- "Brief" prepares the add-on summary on demand: see [brief-ui-spec.md](brief-ui-spec.md). The phase 1 mockup doesn't include it.
+- A deceased patient's header shows "Deceased" with the date (or "date not recorded") and the age at death.
+- Under 18, blood pressure gets no "Above goal" flag (see the clinical mapping in section 2).
+- "Brief" prepares the add-on summary on demand: see [brief-ui-spec.md](brief-ui-spec.md). The tab is hidden when no brief writer is configured. The phase 1 mockup doesn't include it.
 
 ### Create and edit drawer
 Given name, family name, gender (four-option segmented control) and date of birth. Errors are inline and focus moves to the first one. A save conflict shows "This record changed since you opened it", with the current values and a Reload option.
@@ -97,11 +102,13 @@ The full resource-level diagram, with every component in `infra/lib/stack.ts` an
 
 **Layout**
 ```
-apps/web/src/{routes,features/{patients,chart},lib}
-apps/api/src/{app,local,lambda}.ts, config.ts, fhir/{client,paging}.ts,
-             mappers/{patient,vitals,condition,medication}.ts, routes/, brief/
+apps/web/src/{App,main}.tsx, features/{patients,chart}, lib/
+apps/web/{test,e2e,e2e-synthetic}   component and browser tests; demo/ records the walkthrough video
+apps/api/src/{app,local,lambda}.ts, config.ts, ssm-config.ts, errors.ts, chart-loaders.ts,
+             fhir/{client,paging}.ts, mappers/{patient,vitals,clinical}.ts, routes/, brief/
 packages/shared/src/   Zod schemas, view-model types, LOINC and code constants
-infra/                 CDK stack     docs/plan.md
+scripts/seed/          synthetic data and the brief model comparison
+infra/                 CDK stack     docs/
 ```
 
 ### Configuration
@@ -116,18 +123,20 @@ infra/                 CDK stack     docs/plan.md
 - The deployer sets parameters with the AWS CLI, outside CDK, so the token never enters Git, the template or the JS bundle. `.env.example` has placeholders only.
 - Lambda caches values for 5 minutes. An upstream 401 forces one config reload and one retry; then the UI shows "FHIR credentials rejected". Changing servers or tokens needs no redeploy.
 - Only HTTPS base URLs (localhost excepted in development). A blank token sends no `Authorization` header. Redirects are not followed, so the token can't leave the configured host.
-- `TokenProvider` interface leaves room for SMART Backend Services later.
+- SMART Backend Services would need a token provider, which isn't built yet: the token is a configured value.
 
 ### API
 | Endpoint | FHIR calls |
 |---|---|
-| `GET /api/patients?name=&cursor=` | `Patient?_elements=name,gender,birthDate,deceased&_sort=family&_count=20`, plus one `name=` per word |
+| `GET /api/patients?name=&cursor=` | `Patient?_elements=name,gender,birthDate,deceased&_sort=family&_count=10&_offset=0`, plus one `name=` per word |
 | `POST /api/patients` | `POST Patient` |
 | `GET` / `PUT /api/patients/:id` | Read; or read, merge and `PUT` with `If-Match` |
-| `GET /api/patients/:id/summary` | Patient, vitals, conditions, medications in parallel with per-section status |
+| `GET /api/patients/:id/summary` | Patient, vitals, conditions, medications in parallel with per-section status; also returns `asOf` and `briefEnabled` |
 | `GET /api/patients/:id/vitals/:kind` | One vital's history, cursor-paged |
 | `GET /api/patients/:id/history/:section` | One history type, cursor-paged |
 | `POST /api/patients/:id/brief` | The chart queries plus allergies, encounters and immunizations, then the rules that write the brief. See Add-on |
+
+Every FHIR request, with its parameters, is listed in [fhir-requests.md](fhir-requests.md). Defects found but not yet fixed are in [bugs.md](bugs.md).
 
 **Complete results:** patient searches and vital sign queries send `_offset=0`. Without it, HAPI cuts a page before removing duplicates (a patient with several matching names, an observation with two of the searched codes), returns fewer than `_count` and sends no `next` link. Any new search of that shape, including the deferred worklist's condition query, needs it too.
 
@@ -155,9 +164,9 @@ infra/                 CDK stack     docs/plan.md
 
 **Performance:** debounced search (300 ms, 2+ characters, stale requests cancelled), in-memory caching, hover prefetch, per-request timeouts, bounded concurrency, GET-only retries for 429/503, route-level code splitting. Target: list and summary under 1.5 s at p95 when the FHIR server answers within 1 s.
 
-**Security:** Cognito with self-signup off (an admin invites each user with `aws cognito-idp admin-create-user`; they get a temporary password by email and set their own at first login; the README documents invite and removal), PKCE, MFA optional; tokens in memory. JWT authorizer checks issuer, app client and scope. Local auth bypass refuses to start on Lambda. `Cache-Control: no-store` on API responses, CSP, no query strings, bodies or tokens in logs, API access logs (source IP, user ID and path, which includes patient IDs), 30-day log retention, throttling, emailed alarms on Lambda errors, Lambda throttles and API 5xx. The user pool is retained if the stack is deleted. IAM limited to the three parameters.
+**Security:** Cognito with self-signup off (an admin invites each user with `aws cognito-idp admin-create-user`; they get a temporary password by email and set their own at first login; the README documents invite and removal), PKCE, MFA optional; tokens in memory. JWT authorizer checks issuer, app client and scope. Sign out clears the in-memory tokens, then goes to Cognito's logout page; the app doesn't start a new sign-in on the way. Local auth bypass refuses to start on Lambda. `Cache-Control: no-store` on API responses, CSP, no query strings, bodies or tokens in logs, API access logs (source IP, user ID and path, which includes patient IDs), 30-day log retention, throttling, emailed alarms on Lambda errors, Lambda throttles and API 5xx. The user pool is retained if the stack is deleted. IAM limited to the three parameters.
 
-**Security for the brief:** the rules run inside the API Lambda, so no record leaves it and no model permission is granted. The input still carries no name, identifiers or birth date. Record text is untrusted and renders as plain text. The brief route has its own throttle (about 1 request per second). A model added later needs IAM limited to that model, and no logging of prompts or replies.
+**Security for the brief:** the rules run inside the API Lambda, so no record leaves it and no model permission is granted. The writer's input still carries no name, identifiers or birth date: only age, gender, whether the patient has died, and the numbered records. Record text is untrusted and renders as plain text. The brief route has its own throttle (1 request per second, burst 2). A model added later needs IAM limited to that model, and no logging of prompts or replies.
 
 **Synthetic data only.** Public FHIR servers are open to others. Real patient data would need an AWS BAA, a private FHIR server, audit logging and a compliance review.
 
@@ -167,13 +176,13 @@ infra/                 CDK stack     docs/plan.md
 
 1. Gather vitals, conditions, medications, allergies, encounters and immunizations, using loaders shared with the chart routes (moved out of `routes/chart.ts`).
 2. Number each fact (S1, S2, ...) with its text, date and place in the chart.
-3. Work out in code, not in the model: BP status (`bpStatus`), reading age (`agoLabel`) and the "changed since" date (the last encounter before the "as of" date, otherwise 12 months back).
+3. Work out in code, not in the model: BP status (`bpStatus`, with no adult goal under 18), reading age (`agoLabel`), age (at death for a deceased patient) and the "changed since" date (the last encounter before the "as of" date, otherwise 12 months back).
 4. Write the lines through a `BriefModel` interface. Deployed, that is the rules ([rules-model.ts](../apps/api/src/brief/rules-model.ts)); a fake serves tests. The Bedrock client ([bedrock-model.ts](../apps/api/src/brief/bedrock-model.ts)) is used only by the model comparison.
 5. Check the reply (Zod). Drop any line with no valid source, or with a number that isn't in its cited facts, and report how many were dropped. This catches invented values, not wrong interpretation.
 
-**Response** (`packages/shared/src/brief.ts`): `preparedAt`, `asOf`, `since`; `changes`, `openItems` and `ask` (each line is text plus source ids); `sources` (id, kind, label, date, status, link); `notIncluded` (section, failed or truncated); `dropped`. The chart summary gains `briefEnabled`.
+**Response** (`packages/shared/src/brief.ts`): `preparedAt`, `asOf`, `since`; `changes`, `openItems` and `ask` (each line is text plus source ids); `sources` (id, kind, label, date, status, link); `notIncluded` (section, failed or truncated); `littleData`; `deceased` (only when the record says so, with the date if given); `dropped`. The chart summary gains `briefEnabled`. A record with nothing to cite returns empty lists, and the writer isn't called.
 
-**Errors:** 503 not configured, 429 throttled, 504 model timeout, 502 unusable reply (including every line dropped). A failed or truncated section is never described as "none".
+**Errors:** 503 not configured, 404 unknown patient, 429 throttled, 504 timeout (the writer has 20 s, or the FHIR server timed out reading the patient), 502 unusable reply (including every line dropped) or no section could be loaded. A failed or truncated section is never described as "none".
 
 **Model: none.** The result is below the rubric. The task selects, groups and words facts that code has already worked out, so it shouldn't need a high-reasoning model. The risk to test is faithfulness. Compare on 9 synthetic patients, including three with long histories, scored by the rubric below. `bun run compare:brief` ([compare-brief.ts](../scripts/seed/compare-brief.ts)) runs the rules baseline alone; `--live` adds the models, which costs money and needs approval. The report is written to `scripts/seed/out/brief-compare/`. A live run is scored blind: `live.md` labels the models A to D in a new order for each patient and leaves out times, costs and errors, which are in `live-key.md`, opened only after scoring. The rules baseline is named.
 
@@ -225,7 +234,7 @@ The script also reports usable replies, lines removed by the checks, response ti
 
 **Limits:** one run per patient, so the comparison can rule a model out but can't show that it never makes mistakes. The scorer also wrote the prompt and isn't a clinician. Hiding the names is not proof against recognising a model by its writing, and relies on the scorer not opening the key early.
 
-**Rules:** [rules-model.ts](../apps/api/src/brief/rules-model.ts) (`BRIEF_MODEL_ID=rules`) was the baseline in the comparison and is what ships, without an "AI-generated" notice. It puts a high blood pressure first, flags one drug recorded with two doses, leaves out social history filed as conditions, and costs nothing. A model would need to reply within about 20 s (Lambda timeout 25 s).
+**Rules** (specified line by line in [brief-ui-spec.md](brief-ui-spec.md#what-the-lines-say)): [rules-model.ts](../apps/api/src/brief/rules-model.ts) (`BRIEF_MODEL_ID=rules`) was the baseline in the comparison and is what ships, without an "AI-generated" notice. It puts a high blood pressure first, flags one drug recorded with two doses, leaves out social history filed as conditions, and costs nothing. A model would need to reply within about 20 s (Lambda timeout 25 s).
 
 | Candidate | Input / output per 1M tokens | Per brief |
 |---|---|---|
@@ -310,7 +319,7 @@ The three CloudWatch alarms and their SNS emails are expected to fit within free
 5. **Deploy:** CDK stack, Cognito, parameters, README with deploy, teardown, and invite/remove-user steps (done: [README.md](../README.md), [infra/](../infra)). Deploying the basic app before the add-on proves the AWS pieces early. Any AWS deployment, write to a public FHIR server, or commit needs the product owner's approval first.
 6. **Synthetic data:** the target server already holds a Synthea population. Audit it against the mapping cases, then add and tag only the missing edge cases, as set out in [synthetic-data-plan.md](synthetic-data-plan.md).
 7. **Test on synthetic data:** run patients and chart, locally and deployed, against that dataset. Every mapping case has an expected result and an assertion; mismatches are fixed in the code, not the data.
-8. **AI pre-visit brief:** (a) move the chart loaders to a shared module, with existing tests unchanged; (b) shared schema, route and reply checks with the fake model; (c) the screen; (d) model comparison, then the Bedrock client, CDK changes and redeploy. Live model calls and deployment need the product owner's approval. Brief cases are added to the synthetic dataset.
+8. **Pre-visit brief (planned as an AI brief):** (a) move the chart loaders to a shared module, with existing tests unchanged; (b) shared schema, route and reply checks with the fake model; (c) the screen; (d) model comparison, then wiring in the winner (the rules, since no model qualified), the CDK changes and redeploy. Live model calls and deployment need the product owner's approval. Brief cases are added to the synthetic dataset. Left to do: the redeploy.
 9. **Self sign-up with admin approval (alternate to invite-only access, later):** turn on Cognito self sign-up and gate access with a `practitioners` group. The API returns 403 unless the access token's `cognito:groups` claim includes it, and the web app shows an "Awaiting approval" screen. An admin approves with `admin-add-user-to-group` and revokes by removing the user (a token already issued works for up to an hour). Needs an API middleware and tests, a stack change (`selfSignUpEnabled`, the group) and README updates. Weigh first: the default Cognito email sender's limit of about 50 a day can be used up by sign-up abuse (Amazon SES lifts it), and the sign-up page becomes public. Rejected variant: a post-confirmation Lambda that disables each new user, because it shows a generic "User is disabled" error and needs a trigger Lambda.
 10. **Production hardening (later):** the open findings in the [Well-Architected assessment](well-architected-review.md#findings). Required before any real patient data, together with the conditions in section 2.
     - Plan: WAF with a per-IP rate rule (4, 7; costs more than the current $5 budget, so decide that first); required MFA and role-based authorization (5, 6; builds on phase 9); CI pipeline running tests, `cdk synth`, cdk-nag and deploy (9); asynchronous BP scan if phase 11 shows it is needed (16).
@@ -322,13 +331,13 @@ Each phase ends with a working, tested app.
 
 ## 6. Verification
 
-- **Unit (`bun test`):** dates and time zones, gender, name selection, unit conversion, mappers, BP boundaries (139/89, 140/90, 180/120), truncated results never producing "Overdue" (with the worklist), merge preserving unknown fields, cursor tampering, foreign `next` links, token never in responses or logs.
+- **Unit (`bun test`):** dates and time zones, gender, name selection, unit conversion, mappers, BP boundaries (139/89, 140/90, 180/120), no adult goal under 18, age at death, truncated results never producing "Overdue" (with the worklist), merge preserving unknown fields, cursor tampering, foreign `next` links, token never in responses or logs.
 - **API against a mock FHIR server:** 401 reload, 412 conflict, 429, timeout, one failed section, missing totals, expired cursor, blank token.
 - **Live read-only checks:** all three public servers, then the target server and token.
 - **Write check, with approval:** create a tagged synthetic patient, edit, force a conflict from two tabs, confirm untouched fields survive, then delete it.
-- **Browser (Playwright):** login, search to chart in two clicks, form errors, conflict, preparing a brief and opening a source (fake model), keyboard-only use, accessibility scan, light and dark.
-- **Brief:** `bun test` that no name or identifier reaches the model, uncited and mismatched lines are dropped, failed and truncated sections are reported, timeout and refusal are handled and nothing sensitive is logged; `cdk synth` assertions for the permission and throttle; then, with approval, live runs on rehearsed synthetic patients, each line checked against its source.
-- **Synthetic dataset:** each case in the dataset's `expected.json` (see [synthetic-data-plan.md](synthetic-data-plan.md)) is asserted against API output (`bun test` integration suite) and key UI states (Playwright), locally and then deployed.
+- **Browser (Playwright):** login and sign out, search to chart in two clicks, form errors, conflict, preparing a brief and opening a source (fake model), keyboard-only use, accessibility scan, light and dark.
+- **Brief:** `bun test` that no name or identifier reaches the writer, uncited and mismatched lines are dropped, failed and truncated sections are reported, timeout and refusal are handled, nothing sensitive is logged, and the rules' ordering and limits; stack assertions that the brief route has its own throttle and the same login, and that Lambda may call no model; `bun run compare:brief` on synthetic patients (read-only). Live model runs need approval.
+- **Synthetic dataset:** each case in the dataset's `expected.json` (see [synthetic-data-plan.md](synthetic-data-plan.md)) is asserted (chart data only; worklist statuses wait for phase 11) against API output (`bun test` integration suite) and key UI states (Playwright), locally and then deployed.
 - **Deployed:** deep-link refresh works, `/api` without login returns 401, S3 isn't public, bundle contains no token, changing the SSM URL takes effect without a redeploy. Run after Deploy, and again after the brief ships.
 
 **Open inputs, needed before phase 3:** the FHIR server URL, whether writes are allowed, and how the token is issued and expires. Keep the token in `.env` only; never commit it or paste it into chat or issues.

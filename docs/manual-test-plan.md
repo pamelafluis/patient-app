@@ -1,6 +1,6 @@
-# Manual test plan: Patients, chart and pre-visit brief
+# Manual test plan: Patients, chart, pre-visit brief and sign-in
 
-A checklist anyone can follow to confirm the app works as expected. It covers Phase 3 (patient list, search, create, edit, conflicts), Phase 4 (patient chart) and Phase 8 (pre-visit brief). Each step names the automated test that covers the same behavior, so you can see what is and isn't checked automatically. A dash means no automated test covers it. Add to this file as later phases add screens.
+A checklist anyone can follow to confirm the app works as expected. It covers Phase 3 (patient list, search, create, edit, conflicts), Phase 4 (patient chart) Phase 8 (pre-visit brief), and sign-in and sign-out on a deployment. Each step names the automated test that covers the same behavior, so you can see what is and isn't checked automatically. A dash means no automated test covers it. Add to this file as later phases add screens.
 
 Test names are given as `file: "test title"`. Component tests are in `apps/web/test/`, browser tests in `apps/web/e2e/`, API tests in `apps/api/test/`, shared tests in `packages/shared/test/`, stack tests in `infra/test/` and tests of the synthetic data scripts in `scripts/seed/`.
 
@@ -119,7 +119,25 @@ The brief is written by fixed rules, not AI. Open a patient and choose the **Bri
 | **Cancel** while preparing returns to the start (hard to catch by hand: the rules are quick) | brief.test: "while preparing it can be cancelled" |
 | Switching tabs and back keeps the brief. Reloading the page discards it | brief.test: "switching tabs lets a brief finish preparing; leaving the chart cancels it" (reload: –) |
 | A section that can't be loaded, or is only partly read, is named in a yellow box | brief.test (API): "failed and truncated sections are named, never passed off as empty" |
+| Partly read encounters are named only when no last visit was found | brief.test (API): "unread older encounters are mentioned only when no last visit was found" |
+| Source chips are numbered in reading order; a chip's popover shows that record | brief.test: "a source opens its record, and Open in chart goes to it without preparing again" |
+| Leaving the chart while preparing abandons the request | brief.test: "switching tabs lets a brief finish preparing; leaving the chart cancels it" |
+| Stop the API, then press **Prepare brief**: "Couldn't prepare the brief" with **Retry**, which works once the API is back | brief.test: "a %i is an error with its own wording, and Retry runs it again" (429, 504 and 502; a stopped API: –) |
+| If a second run fails, the earlier brief stays on screen under the error | – |
 | Editing and saving the patient discards the brief (this writes data: see section 4) | brief.test: "editing the patient discards the brief without preparing a new one" |
+
+**Server behavior** (not practical to cause by hand)
+
+| Check | Automated test |
+| --- | --- |
+| The brief writer gets age, gender and records, but no name, identifiers or birth date | brief.test (API): "the model gets computed status and age, but no name, identifiers or birth date" |
+| A line with no valid source, or a number not in its sources, is removed and counted | brief.test (API): "uncited and mismatched lines are removed and counted", "accepts the same values written differently", "rejects values that aren't in the cited record"; brief.test: "shows the lines, what was left out and how many lines were removed" |
+| An unusable reply, a timeout or throttling is an error, never an empty brief | brief.test (API): "%s is an unusable reply", "a slow model is a timeout, even if it ignores the signal", "throttling is passed on as 429" |
+| A failure is logged without any record or reply text | brief.test (API): "a model failure is reported and logged without its text" |
+| If no section loads, it is an error; an unknown patient is not found | brief.test (API): "when nothing can be loaded it is an error, and the model is not called", "an unknown patient is a 404" |
+| A patient with nothing to cite gets three empty lists | brief.test (API): "an empty record gives an empty brief without paying for a model call" |
+| The earlier reading is found even when it isn't in the newest page of vitals | brief.test (API): "the earlier reading is looked up when the newest page doesn't reach back far enough" |
+| Matching doses aren't a conflict; social history is left out; a record with only that still gets a line | brief-rules.test: "matching doses are not a conflict", "social findings are left out, other findings are kept after disorders", "a record with only social findings still gives a line" |
 
 **The content, on the synthetic patients**
 
@@ -133,6 +151,8 @@ The brief is written by fixed rules, not AI. Open a patient and choose the **Bri
 | `baseline-history.AllergyIntolerance` | Every allergy is named, the one with anaphylaxis first. Conditions are listed newest first, with essential hypertension among them | brief-rules.test: "every allergy is named, anaphylaxis first", "the newest conditions are named first, undated ones last" |
 
 `bun run compare:brief` (read-only, no cost) runs the rules on nine of these patients and writes `scripts/seed/out/brief-compare/baseline.md`. Its "Must include" column should read 5/5. **Don't add `--live`** without approval: it calls paid models.
+
+The comparison's own code is covered by brief-checks.test (the must-include checks), brief-report.test (the report to score doesn't name the models) and brief-bedrock.test (the Bedrock client, with no AWS call).
 
 ## 3c. Deceased patients and children (read-only, safe)
 
@@ -151,7 +171,19 @@ For deceased patients use `baseline-bp.only2021OrOlder` and `baseline-vital.beyo
 
 ## 3d. After a deployment (read-only)
 
-Only once the brief has been redeployed. `$SITE` is the site address; don't paste it into issues or commits.
+`$SITE` is the site address; don't paste it into issues or commits. Local runs have no login, so sign-in and sign-out can only be checked here.
+
+**Sign-in and sign-out**
+
+| Check | Automated test |
+| --- | --- |
+| Opening `$SITE` without a session goes to the Cognito sign-in page; signing in returns to the app | login.e2e: "signs in with authorization code + PKCE, then sends the access token to the API" (against a stand-in identity provider) |
+| The header shows **Sign out**, as an icon only on a narrow screen | login.e2e: "Sign out is labelled where there is room, and an icon on a narrow screen" |
+| **Sign out** ends the session: the Cognito sign-in page asks for the password again instead of signing straight back in | login.e2e: "Sign out ends the Cognito session instead of signing straight back in" (the real Cognito page: –) |
+| No token is left in browser storage | login.e2e: "tokens are never written to browser storage" |
+| An expired session sends you back to sign in | login.e2e: "an expired session (401) sends the user back to sign in" |
+
+**Brief** (only once the brief has been redeployed)
 
 | Check | Automated test |
 | --- | --- |
@@ -190,7 +222,5 @@ Delete every `ZZ-TEST` patient you created, using the FHIR server's own delete a
 
 Check these by eye when you change related code:
 
-- Keyboard-only use and screen-reader labels.
-- Light and dark appearance.
-- The phone-width layout.
+- Keyboard-only use and screen-reader labels, light and dark appearance, and the phone-width layout, beyond what the browser tests named above check.
 - Anything against the real FHIR server. All automated tests use a stand-in server, so a real run of sections 1 to 5, plus the [synthetic data tests](synthetic-data-plan.md), is how the live connection, login token and real data are checked.

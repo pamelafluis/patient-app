@@ -79,7 +79,7 @@
   <text x="980" y="396" font-size="14" font-weight="700" text-anchor="middle" fill="#78350f">Lambda</text>
   <text x="980" y="416" font-size="11.5" text-anchor="middle" fill="#78350f">Hono API (apps/api)</text>
   <text x="980" y="433" font-size="11.5" text-anchor="middle" fill="#78350f">nodejs24.x · arm64</text>
-  <text x="980" y="450" font-size="11.5" text-anchor="middle" fill="#78350f">512 MB · 25 s timeout</text>
+  <text x="980" y="450" font-size="11.5" text-anchor="middle" fill="#78350f">512 MB · 25 s · brief rules</text>
   <text x="980" y="467" font-size="11.5" text-anchor="middle" fill="#78350f">IAM: ssm:GetParameters only</text>
 
   <!-- Cognito -->
@@ -103,7 +103,7 @@
   <text x="736" y="628" font-size="12.5" font-weight="700" text-anchor="middle" fill="#0f172a">Web app client</text>
   <text x="736" y="648" font-size="11" text-anchor="middle" fill="#334155">public client, no secret</text>
   <text x="736" y="664" font-size="11" text-anchor="middle" fill="#334155">authorization code + PKCE</text>
-  <text x="736" y="680" font-size="11" text-anchor="middle" fill="#334155">callback: the CloudFront URL</text>
+  <text x="736" y="680" font-size="11" text-anchor="middle" fill="#334155">callback and logout: site URL</text>
   <text x="736" y="696" font-size="11" text-anchor="middle" fill="#334155">access token 1 h</text>
   <text x="736" y="712" font-size="11" text-anchor="middle" fill="#334155">refresh token 12 h</text>
 
@@ -225,14 +225,14 @@
   <text x="645" y="912" font-size="12.5" font-weight="700" text-anchor="middle" fill="#0f172a">Authentication · API Gateway</text>
   <rect x="538" y="924" width="214" height="105" rx="6" fill="#ffffff" stroke="#6d28d9" stroke-width="1"/>
   <text x="548" y="943" font-size="12" font-weight="700" fill="#0f172a">JWT authorizer</text>
-  <text x="548" y="960" font-size="11" fill="#334155">every /api/{proxy+} route</text>
+  <text x="548" y="960" font-size="11" fill="#334155">both /api routes, brief included</text>
   <text x="548" y="975" font-size="11" fill="#334155">validates signature, expiry,</text>
   <text x="548" y="990" font-size="11" fill="#334155">issuer and app client</text>
   <text x="548" y="1005" font-size="11" fill="#334155">requires scope openid</text>
   <text x="548" y="1020" font-size="11" fill="#334155">rejects before Lambda runs</text>
   <rect x="538" y="1039" width="214" height="60" rx="6" fill="#ffffff" stroke="#6d28d9" stroke-width="1"/>
   <text x="548" y="1058" font-size="12" font-weight="700" fill="#0f172a">Abuse limit</text>
-  <text x="548" y="1075" font-size="11" fill="#334155">20 req/s, burst 40,</text>
+  <text x="548" y="1075" font-size="11" fill="#334155">20 req/s (brief 1 req/s),</text>
   <text x="548" y="1090" font-size="11" fill="#334155">shared by all users</text>
   <rect x="538" y="1109" width="214" height="75" rx="6" fill="#ffffff" stroke="#6d28d9" stroke-width="1"/>
   <text x="548" y="1128" font-size="12" font-weight="700" fill="#0f172a">Access log</text>
@@ -258,6 +258,12 @@
   <text x="818" y="1160" font-size="11" fill="#334155">own error messages; upstream</text>
   <text x="818" y="1175" font-size="11" fill="#334155">text and tokens not echoed</text>
   <text x="818" y="1190" font-size="11" fill="#334155">Cache-Control: no-store</text>
+  <rect x="808" y="1209" width="214" height="92" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1"/>
+  <text x="818" y="1227" font-size="12" font-weight="700" fill="#0f172a">Pre-visit brief</text>
+  <text x="818" y="1244" font-size="11" fill="#334155">fixed rules, no model call</text>
+  <text x="818" y="1259" font-size="11" fill="#334155">writer gets no name, IDs or</text>
+  <text x="818" y="1274" font-size="11" fill="#334155">birth date; lines are checked</text>
+  <text x="818" y="1289" font-size="11" fill="#334155">against the records they cite</text>
   <rect x="1070" y="890" width="200" height="420" rx="10" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="7 5"/>
   <text x="1170" y="912" font-size="12.5" font-weight="700" text-anchor="middle" fill="#0f172a">External · outside AWS</text>
   <rect x="1078" y="924" width="184" height="105" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1"/>
@@ -316,7 +322,7 @@
   <text x="36" y="1570" font-size="11.5" fill="#7f1d1d">• Any signed-in user can read and write all patients</text>
   <text x="36" y="1589" font-size="11.5" fill="#7f1d1d">• MFA is optional; no Cognito threat protection</text>
   <text x="36" y="1608" font-size="11.5" fill="#7f1d1d">• No WAF; execute-api URL bypasses CloudFront (JWT still checked)</text>
-  <text x="36" y="1627" font-size="11.5" fill="#7f1d1d">• One throttle shared by all users</text>
+  <text x="36" y="1627" font-size="11.5" fill="#7f1d1d">• Throttles are shared by all users</text>
   <text x="466" y="1570" font-size="11.5" fill="#7f1d1d">• No CloudFront or S3 access logs</text>
   <text x="466" y="1589" font-size="11.5" fill="#7f1d1d">• No Permissions-Policy header</text>
   <text x="466" y="1608" font-size="11.5" fill="#7f1d1d">• No documented cursor-key rotation</text>
